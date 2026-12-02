@@ -328,7 +328,7 @@
         "mode": "manual",
         "size" : [104, 18],
         "children": [
-          {"type": "image", "position": [0, 0], "noAutoCrop": true, "file": "bar_body.png"},
+          {"type": "image", "position": [0, 0], "id": "experienceBarBody", "noAutoCrop": true, "file": "theme/default/barBody.png"},
           {"type": "label", "position": [2, 5], "size": [28, 12], "id": "experienceText", "align": "center", "text": "0 XP"},
           {
             "type": "layout",
@@ -336,10 +336,10 @@
             "position": [32, 2],
             "size" : [70, 14],
             "children": [
-              {"type": "image", "id": "experienceBar", "file": "bar.png"}
+              {"type": "image", "id": "experienceBar", "file": "theme/default/bar.png"}
             ]
           },
-          {"type": "image", "position": [32, 2], "noAutoCrop": true, "file": "bar_overlay.png"}
+          {"type": "image", "position": [32, 2], "id": "experienceBarOverlay", "noAutoCrop": true, "file": "theme/default/barOverlay.png"}
         ]
       },
       6

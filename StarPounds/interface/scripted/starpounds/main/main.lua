@@ -121,6 +121,20 @@ function init()
 
   skills = root.assetJson("/scripts/starpounds/modules/skills.config:skills")
   tabs = root.assetJson("/scripts/starpounds/modules/skills.config:tabs")
+  tabNames = {}
+  defaultTheme = metagui.inputData.theme or "default"
+  tabThemes = {}
+  themeLines = {}
+  for _, tab in ipairs(tabs) do
+    tabNames[tab.id] = tab.pretty
+    tabThemes[tab.id] = tab.theme or defaultTheme
+    if not themeLines[tabThemes[tab.id]] then
+      themeLines[tabThemes[tab.id]] = root.assetJson(metagui.path(string.format("theme/%s/lines.config", tabThemes[tab.id])))
+    end
+  end
+  -- Main bar sprite gets set in setExperience().
+  experienceBarBody:setFile(string.format("theme/%s/barBody.png", defaultTheme))
+  experienceBarOverlay:setFile(string.format("theme/%s/barOverlay.png", defaultTheme))
   -- Funky names because the variable space is taken up by the tab id.
   trts = root.assetJson("/scripts/starpounds/modules/traits.config")
   optns = {}
@@ -150,7 +164,6 @@ function init()
   activeTraitCache = {}
   traitTagCache = {}
   traitPoints = math.floor(starPounds.getStat("traitPoints"))
-  tabNames = {}
 
   traitColours = {
     species = "",
@@ -162,7 +175,7 @@ function init()
 
   if metagui.inputData.tabs then
     local filteredTabs = jarray()
-    local filteredSkills = {}
+    filteredSkills = {}
 
     for _, tab in ipairs(tabs) do
       if contains(metagui.inputData.tabs, tab.id) then
@@ -177,7 +190,8 @@ function init()
     end
 
     tabs = filteredTabs
-    skills = filteredSkills
+  else
+    filteredSkills = skills
   end
 
   descriptionFunctions = {}
@@ -195,24 +209,32 @@ function init()
 
   populateSkillTree()
   tabField.tabScroll.children[1]:addChild({type = "spacer"})
-  populateEffectsTab()
-  populateTraitTab()
-  populateOptionsTab()
-  populateChangelogTab()
-  resetInfoPanel()
-  checkSkills()
-
-  if starPounds.getSpeciesData().robotic then
-    availableTraitIcon:setFile("traitAvailable_robotic.png")
-    activeTraitIcon:setFile("traitActive_robotic.png")
-    traitPointsImage:setImage("traitAvailable_robotic.png", "traitAvailable_robotic.png", "traitAvailable_robotic.png")
+  -- Optionally hide effects tab.
+  if not metagui.inputData.hideEffects then
+    populateEffectsTab()
+  end
+  -- Optionally hide trait tab.
+  if not metagui.inputData.hideTraits then
+    populateTraitTab()
+    if starPounds.getSpeciesData().robotic then
+      availableTraitIcon:setFile("traitAvailable_robotic.png")
+      activeTraitIcon:setFile("traitActive_robotic.png")
+      traitPointsImage:setImage("traitAvailable_robotic.png", "traitAvailable_robotic.png", "traitAvailable_robotic.png")
+    end
+    function traitSort_positive:onClick() updateAvailableTraits() end
+    function traitSort_neutral:onClick() updateAvailableTraits() end
+    function traitSort_negative:onClick() updateAvailableTraits() end
+    function traitSort_unique:onClick() updateAvailableTraits() end
   end
 
-  function traitSort_positive:onClick() updateAvailableTraits() end
-  function traitSort_neutral:onClick() updateAvailableTraits() end
-  function traitSort_negative:onClick() updateAvailableTraits() end
-  function traitSort_unique:onClick() updateAvailableTraits() end
-
+  populateOptionsTab()
+  populateChangelogTab()
+  -- Hide tabs if there's only one.
+  if #tabs == 1 and metagui.inputData.hideTraits and metagui.inputData.hideEffects then
+    tabField.tabScroll:setVisible(false)
+  end
+  resetInfoPanel()
+  checkSkills()
   -- Stat listener for swapping accessories outside of the gui.
   statListener = function()
     if accessory then
@@ -417,6 +439,7 @@ function populateSkillTree()
     tab.icon = string.format("icons/tabs/skills_%s.png", tab.id)
     tab.contents = copy(tabField.data.tabTemplate)
     tab.contents[1].children[1].id = tab.id.."_skillTree"
+    tab.contents[1].children[1].children[2].file = string.format("theme/%s/body.png", tabThemes[tab.id])
     tab.contents[1].children[1].children[3].id = tab.id.."_skillCanvas"
     tab.contents[1].children[1].children[4].id = tab.id.."_skillWidgets"
 
@@ -428,6 +451,7 @@ function populateSkillTree()
 
     if not currentTab then
       currentTab = newTab
+      firstSkillTab = newTab
     end
 
     newTab.tabWidget.toolTip = tab.pretty
@@ -435,7 +459,6 @@ function populateSkillTree()
 
   for _, tab in ipairs(tabs) do
     _ENV[tab.id.."_skillCanvasBind"] = widget.bindCanvas(_ENV[tab.id.."_skillCanvas"].backingWidget)
-    tabNames[tab.id] = tab.pretty
   end
 
   currentTab:select()
@@ -447,7 +470,7 @@ function populateSkillTree()
     return vec2.add(vec2.add({0, 320}, {24, -20}), vec2.mul(pos, {1, -1}))
   end
 
-  for skillName, skill in pairs(skills) do
+  for skillName, skill in pairs(filteredSkills) do
     if not skill.internal then
       skill.position = vec2.add(vec2.add(vec2.mul(skill.position, 24), offset), iconOffset)
       skill.name = skillName
@@ -455,19 +478,30 @@ function populateSkillTree()
     end
   end
 
-  for skillName, skill in pairs(skills) do
+  for skillName, skill in pairs(filteredSkills) do
     if not skill.internal then
-      local lineColour1 = {152, 133, 99, 255}
-      local lineColour2 = {165, 147, 122, 255}
-
+      local lineOuter = themeLines[tabThemes[skill.tab]].default[1]
+      local lineInner = themeLines[tabThemes[skill.tab]].default[2]
+      local lineColourByIndex = false
       if skill.connect then
         if skill.connect[2] then
-          lineColour1 = skill.connect[2][1]
-          lineColour2 = skill.connect[2][2]
+          if type(skill.connect[2]) == "string" then
+            local lineColours = themeLines[tabThemes[skill.tab]][skill.connect[2]]
+            if lineColours then
+              lineOuter = lineColours[1]
+              lineInner = lineColours[2]
+            end
+          else
+            lineColourByIndex = true
+          end
         end
-        for _, connectedSkillName in pairs(skill.connect[1]) do
-          _ENV[skill.tab.."_skillCanvasBind"]:drawLine(adjustLinePosition(skill.position), adjustLinePosition(skills[connectedSkillName].position), lineColour1, 5)
-          _ENV[skill.tab.."_skillCanvasBind"]:drawLine(adjustLinePosition(skill.position), adjustLinePosition(skills[connectedSkillName].position), lineColour2, 3)
+        for i, connectedSkillName in pairs(skill.connect[1]) do
+          if lineColourByIndex then
+            lineOuter = themeLines[tabThemes[skill.tab]][skill.connect[2][i]][1]
+            lineInner = themeLines[tabThemes[skill.tab]][skill.connect[2][i]][2]
+          end
+          _ENV[skill.tab.."_skillCanvasBind"]:drawLine(adjustLinePosition(skill.position), adjustLinePosition(skills[connectedSkillName].position), lineOuter, 5)
+          _ENV[skill.tab.."_skillCanvasBind"]:drawLine(adjustLinePosition(skill.position), adjustLinePosition(skills[connectedSkillName].position), lineInner, 3)
         end
       end
 
@@ -557,6 +591,7 @@ function populateTraitTab()
 end
 
 function updateAvailableTraits()
+  if not traitSelection then return end
   availableTraits:clearChildren()
   local sortBy = {}
 
@@ -583,6 +618,7 @@ function updateAvailableTraits()
 end
 
 function updateActiveTraits()
+  if not traitSelection then return end
   activeTraits:clearChildren()
   local newList = {}
 
@@ -709,8 +745,9 @@ function traitExperienceCost()
 end
 
 function updateTraitInfo()
-  local ptColour = traitPoints > 0 and traitColours.positive or (traitPoints < 0 and traitColours.negative or "")
-  traitPointsLabel:setText(string.format("%s%s", ptColour, traitPoints))
+  if not traitSelection then return end
+  local pointColour = traitPoints > 0 and traitColours.positive or (traitPoints < 0 and traitColours.negative or "")
+  traitPointsLabel:setText(string.format("%s%s", pointColour, traitPoints))
 
   local edited = hasEditedTraits()
   local experienceCost = traitExperienceCost()
@@ -1202,7 +1239,11 @@ function buildOptionsTab()
   optionsSelection:setVisible(false)
 
   function optionsButton:onClick()
-    optionsSelection:select()
+    if currentTab == optionsSelection and firstSkillTab then
+      firstSkillTab:select()
+    else
+      optionsSelection:select()
+    end
   end
 end
 
@@ -1483,7 +1524,11 @@ function buildChangelogTab()
   changelogSelection:setVisible(false)
 
   function changelogButton:onClick()
-    changelogSelection:select()
+    if currentTab == changelogSelection and firstSkillTab then
+      firstSkillTab:select()
+    else
+      changelogSelection:select()
+    end
   end
 end
 
@@ -1637,27 +1682,28 @@ function generateStatString(stats)
 end
 
 function makeSkillWidget(skill)
+  local theme = tabThemes[skill.tab]
   local toolTip = string.format("%s%s", skill.pretty:gsub("%^.-;", ""), skill.shortDescription and "\n^gray;"..skill.shortDescription or "")
   local skillIconPath = string.format("icons/skills/%s.png", skill.icon or skill.name)
 
   local skillWidget = {
     type = "layout", position = skill.position, size = {48, 48}, mode = "manual", children = {
-      {id = string.format("%sSkill_back", skill.name), type = "image", noAutoCrop = true, position = {12, 8}, file = string.format("back.png?multiply=%s", skill.colour)},
+      {id = string.format("%sSkill_back", skill.name), type = "image", noAutoCrop = true, position = {12, 8}, file = string.format("theme/%s/back.png?multiply=%s", theme, skill.colour)},
       {id = string.format("%sSkill", skill.name), toolTip = toolTip, position = {14, 10}, type = "iconButton", size = {20, 20}, image = skillIconPath, hoverImage = skillIconPath, pressImage = skillIconPath.."?border=2;00000000;00000000?crop=2;2;18;20"},
-      {id = string.format("%sSkill_locked", skill.name), toolTip = toolTip, visible = false, type = "iconButton", position = {12, 8}, image = "locked.png", hoverImage = "locked.png", pressImage = "locked.png"},
-      {id = string.format("%sSkill_check", skill.name), visible = false, type = "image", noAutoCrop = true, position = {28, 20}, file = "check.png"}
+      {id = string.format("%sSkill_locked", skill.name), toolTip = toolTip, visible = false, type = "iconButton", position = {12, 8}, image = string.format("theme/%s/locked.png", theme), hoverImage = string.format("theme/%s/locked.png", theme), pressImage = string.format("theme/%s/locked.png", theme)},
+      {id = string.format("%sSkill_check", skill.name), visible = false, type = "image", noAutoCrop = true, position = {28, 20}, file = string.format("theme/%s/check.png", theme)}
     }
   }
 
   if skill.levels > 1 then
-    table.insert(skillWidget.children, {id = string.format("%sSkill_backLevel", skill.name), type = "image", position = {14, 29}, file = "backLevel.png"})
+    table.insert(skillWidget.children, {id = string.format("%sSkill_backLevel", skill.name), type = "image", position = {14, 29}, file = string.format("theme/%s/backLevel.png", theme)})
     table.insert(skillWidget.children, {id = string.format("%sSkill_backLevelText", skill.name), type = "label", position = {14, 32}, size = {20, 10}, fontSize = 5, align = "center", text = formatSkillLevel(skill.name)})
   end
 
   if skill.hidden then
-    local hiddenIconPath = string.format("icons/skills/%s.png", skill.hiddenIcon)
+    local hiddenIconPath = string.format("theme/%s/icons/%s.png", theme, skill.hiddenIcon)
     skillWidget.children[2] = {id = string.format("%sSkill", skill.name), position = {16, 12}, type = "iconButton", image = hiddenIconPath, hoverImage = hiddenIconPath, pressImage = hiddenIconPath.."?border=2;00000000;00000000?crop=2;2;18;20"}
-    skillWidget.children[4].file = "check.png?multiply=00000000"
+    skillWidget.children[4].file = string.format("theme/%s/check.png?multiply=00000000", theme)
   elseif isAdmin and starPounds.hasOption("showDebug") then
     skillWidget.children[2].toolTip = skillWidget.children[2].toolTip..string.format("\n\n^#665599;Skill Id: ^gray;%s\n^#665599;Total Cost: ^gray;%s XP", skill.name, starPounds.moduleFunc("skills", "upgradeCost", skill.name, 0, skill.levels))
     skillWidget.children[4].toolTip = skillWidget.children[2].toolTip
@@ -1676,15 +1722,18 @@ function selectSkill(skill)
   local experienceCost = 0
 
   if selectedSkill and (not skill or selectedSkill.name ~= skill.name) then
-    local oldSkillIconPath = string.format("icons/skills/%s.png", selectedSkill.hidden and selectedSkill.hiddenIcon or (selectedSkill.icon or selectedSkill.name))
-    _ENV[string.format("%sSkill_back", selectedSkill.name)]:setFile(string.format("back.png?multiply=%s", selectedSkill.colour))
+    local oldSkillIconPath = string.format("icons/skills/%s.png", selectedSkill.icon or selectedSkill.name)
+    if selectedSkill.hidden then
+      oldSkillIconPath = string.format("theme/%s/icons/%s.png", tabThemes[selectedSkill.tab], selectedSkill.hiddenIcon)
+    end
+    _ENV[string.format("%sSkill_back", selectedSkill.name)]:setFile(string.format("theme/%s/back.png?multiply=%s", tabThemes[selectedSkill.tab], selectedSkill.colour))
     _ENV[string.format("%sSkill_back", selectedSkill.name)]:queueRedraw()
     _ENV[string.format("%sSkill", selectedSkill.name)]:setImage(oldSkillIconPath, oldSkillIconPath, oldSkillIconPath.."?border=2;00000000;00000000?crop=2;2;18;20")
   end
 
   if skill then
     local skillIconPath = string.format("icons/skills/%s.png?border=1;ffffffaa;00000000", skill.icon or skill.name)
-    _ENV[string.format("%sSkill_back", skill.name)]:setFile(string.format("back.png?multiply=%s?brightness=50?saturation=-15", skill.colour))
+    _ENV[string.format("%sSkill_back", skill.name)]:setFile(string.format("theme/%s/back.png?multiply=%s?brightness=50?saturation=-15", tabThemes[skill.tab], skill.colour))
     _ENV[string.format("%sSkill_back", skill.name)]:queueRedraw()
     _ENV[string.format("%sSkill", skill.name)]:setImage(skillIconPath, skillIconPath, skillIconPath.."?border=2;00000000;00000000?crop=2;2;20;22")
 
@@ -1824,7 +1873,7 @@ function selectSkill(skill)
 end
 
 function checkSkills()
-  for skillName, skill in pairs(skills) do
+  for skillName, skill in pairs(filteredSkills) do
     if not skill.internal then
       _ENV[string.format("%sSkill_locked", skill.name)]:setVisible(false)
 
@@ -2008,7 +2057,7 @@ function setProgress(currentExperience, currentLevel)
   local progress = math.min(currentExperience / (experienceConfig.experienceAmount * (1 + currentLevel * experienceConfig.experienceIncrement)), 1)
 
   experienceText:setText(string.format("%s XP", currentLevel))
-  experienceBar:setFile(string.format("bar.png?crop;0;0;%s;14", math.floor(70 * (progress or 0) + 0.5)))
+  experienceBar:setFile(string.format("theme/%s/bar.png?crop;0;0;%s;14", defaultTheme, math.floor(70 * (progress or 0) + 0.5)))
   experienceBar:queueRedraw()
   experienceBar:queueGeometryUpdate()
   experienceLayout:queueRedraw()
