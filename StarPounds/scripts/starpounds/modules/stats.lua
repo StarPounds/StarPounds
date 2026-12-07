@@ -12,8 +12,16 @@ function stats:init()
   self.effectStats = {}
   self.optionStats = {}
   self.accessoryModifiers = {}
+  -- Only cache options that actually modify stats.
+  self.statOptions = {}
+  for _, optionConfig in ipairs(starPounds.options) do
+    if optionConfig.stats then
+      self.statOptions[#self.statOptions + 1] = optionConfig
+    end
+  end
 
   self.cacheTimer = math.random() * self.data.cacheTimer
+  self.backup = false
 
   self:calculate()
 
@@ -21,6 +29,10 @@ function stats:init()
 end
 
 function stats:update(dt)
+  if self.backup then
+    self.backup = false
+    starPounds.moduleFunc("data", "backup")
+  end
   -- Wipe the cache (roughly) every cacheTime.
   self.cacheTimer = math.max(self.cacheTimer - dt, 0)
   if self.cacheTimer == 0 then
@@ -31,13 +43,41 @@ function stats:update(dt)
 end
 
 function stats.updateEvent(trace) -- Trace shows you where the 'change' is coming from.
-  -- Kill the cache, and force an update to stats.
   local self = stats
+  -- Size and weight multiplier changes don't change StarPounds stats.
+  if trace == "size:weightMultChanged" or trace == "size:changed" then
+    starPounds.moduleFunc("size", "updateStats", true)
+    return
+  end
+  -- Kill the cache, and only recalculate the affected stat type.
   self.cache = {}
-  self:calculate()
+  if trace == "statuses:updateStats" then
+    -- Status modifiers are already cached by the statuses module.
+  elseif trace == "skills:upgrade" or trace == "skills:forceUnlock" or trace == "skills:set" then
+    self:calculateSkills()
+    self.backup = true
+  elseif trace == "traits:add" or trace == "traits:remove" or trace == "traits:reset" then
+    self:calculateTraits()
+    self.backup = true
+  elseif trace == "effects:add" or trace == "effects:remove" or trace == "effects:reset" then
+    self:calculateEffects()
+    self.backup = true
+  elseif trace == "effects:levelDecrease" then
+    self:calculateEffects()
+  elseif trace == "options:set" then
+    -- options:set already runs data:backup().
+    self:calculateOptions()
+  elseif trace == "accessories:set" then
+    self:accessoryMods()
+    self.backup = true
+  elseif trace == "stats:timer" then
+    self:calculate()
+  else
+    self:calculate()
+    self.backup = true
+  end
   starPounds.moduleFunc("size", "updateStats", true)
 end
-
 -- I don't feel like editing an absurd amount of files.
 starPounds.getStat = function(stat)
   return stats:get(stat)
@@ -46,24 +86,27 @@ end
 function stats:get(stat)
   -- Argument sanitisation.
   stat = tostring(stat)
-  if not self.data.stats[stat] then return 0 end
-  -- Only recalculate per tick, otherwise use the cached value. (self.cache gets reset every tick)
-  if not self.cache[stat] then
-    -- Base stat
-    local statAmount = self.data.stats[stat].base
+  -- Only recalculate if needed, otherwise use cached value.
+  local cached = self.cache[stat]
+  if cached then return cached end
+  local statConfig = self.data.stats[stat]
+  if not statConfig then return 0 end
+  -- Option and status overrides.
+  local statAmount = self:optionsOverride(stat) or self:statusEffectOverride(stat)
+  if not statAmount then
+    -- Base stat.
+    local base = statConfig.base
     -- Default amount (or 1, so we can boost stats that start at 0), modified by accessory values.
-    local accessoryBonus = (self.data.stats[stat].base ~= 0 and self.data.stats[stat].base or 1) * self:accessoryMods(stat)
+    local accessoryBonus = (base ~= 0 and base or 1) * self:accessoryMods(stat)
     -- Bonuses.
-    statAmount = statAmount + self:traitBonus(stat) + self:skillBonus(stat) + self:effectBonus(stat) + self:statusEffectBonus(stat) + self:optionsBonus(stat) + accessoryBonus
+    statAmount = base + self:traitBonus(stat) + self:skillBonus(stat) + self:effectBonus(stat) + self:statusEffectBonus(stat) + self:optionsBonus(stat) + accessoryBonus
     -- Multipliers.
     statAmount = statAmount * self:traitMult(stat) * self:effectMult(stat) * self:statusEffectMult(stat) * self:optionsMult(stat)
-    -- Option multipliers, bonuses, and overrides.
-    statAmount = self:optionsOverride(stat) or self:statusEffectOverride(stat) or statAmount
-    -- Cap the stat between 0 and it's maxValue.
-    self.cache[stat] = math.round(util.clamp(statAmount, self.data.stats[stat].minValue or 0, self.data.stats[stat].maxValue or math.huge), 4)
   end
-
-  return self.cache[stat]
+  -- Cap the stat between 0 and it's maxValue.
+  cached = math.round(util.clamp(statAmount, statConfig.minValue or 0, statConfig.maxValue or math.huge), 4)
+  self.cache[stat] = cached
+  return cached
 end
 
 function stats:getRaw(stat)
@@ -71,88 +114,113 @@ function stats:getRaw(stat)
   return self.data.stats[stat]
 end
 
-function stats:calculate()
-  -- Skill stats.
+function stats:calculateSkills()
   self.skillStats = {}
+  if not self.skills then return end
   for skillName in pairs(storage.starPounds.skills) do
     local skill = self.skills[skillName]
     if skill then
       if skill.type == "addStat" then
-        self.skillStats[skill.stat] = (self.skillStats[skill.stat] or 0) + (skill.amount * starPounds.moduleFunc("skills", "level", skillName))
+        self.skillStats[skill.stat] = (self.skillStats[skill.stat] or 0) + (skill.amount * (starPounds.moduleFunc("skills", "level", skillName) or 0))
       elseif skill.type == "subtractStat" then
-        self.skillStats[skill.stat] = (self.skillStats[skill.stat] or 0) - (skill.amount * starPounds.moduleFunc("skills", "level", skillName))
+        self.skillStats[skill.stat] = (self.skillStats[skill.stat] or 0) - (skill.amount * (starPounds.moduleFunc("skills", "level", skillName) or 0))
       end
-      if self.skillStats[skill.stat] == 0 then
+      if skill.stat and self.skillStats[skill.stat] == 0 then
         self.skillStats[skill.stat] = nil
       end
     end
   end
-  -- Trait Stats.
+end
+
+function stats:calculateTraits()
   self.traitStats = {}
-  if starPounds.modules.traits then
-    -- Can't just use this for the stat table since it doesn't recalculate if we edit it.
-    for statName, conf in pairs(starPounds.moduleFunc("traits", "speciesTraitStats")) do
-      self.traitStats[statName] = {conf[1], conf[2]}
-    end
-
-    for traitName in pairs(starPounds.moduleFunc("traits", "get")) do
-      local traitConfig = starPounds.moduleFunc("traits", "getConfig", traitName)
-      if traitConfig then
-        for _, stat in ipairs(traitConfig.stats or {}) do
-          self.traitStats[stat[1]] = self.traitStats[stat[1]] or {0, 1}
-          if stat[2] == "add" then
-            self.traitStats[stat[1]][1] = self.traitStats[stat[1]][1] + stat[3]
-          elseif stat[2] == "sub" then
-            self.traitStats[stat[1]][1] = self.traitStats[stat[1]][1] - stat[3]
-          elseif stat[2] == "mult" then
-            self.traitStats[stat[1]][2] = self.traitStats[stat[1]][2] * stat[3]
-          end
-        end
-      end
-    end
+  local speciesTraitStats = starPounds.moduleFunc("traits", "speciesTraitStats")
+  if not speciesTraitStats then return end
+  -- Can't just use this for the stat table since it doesn't recalculate if we edit it.
+  for statName, conf in pairs(speciesTraitStats) do
+    self.traitStats[statName] = {conf[1], conf[2]}
   end
-  -- Effect stats.
-  self.effectStats = {}
-  if starPounds.modules.effects then
-    for effectName, effectData in pairs(storage.starPounds.effects.active) do
-      local effectConfig = starPounds.moduleFunc("effects", "getConfig", effectName)
-      if effectConfig then
-        for _, stat in ipairs(effectConfig.stats or {}) do
-          self.effectStats[stat[1]] = self.effectStats[stat[1]] or {0, 1}
-          if stat[2] == "add" then
-            self.effectStats[stat[1]][1] = self.effectStats[stat[1]][1] + stat[3] + (effectData.level - 1) * (stat[4] or 0)
-          elseif stat[2] == "sub" then
-            self.effectStats[stat[1]][1] = self.effectStats[stat[1]][1] - (stat[3] + (effectData.level - 1) * (stat[4] or 0))
-          elseif stat[2] == "mult" then
-            self.effectStats[stat[1]][2] = self.effectStats[stat[1]][2] * stat[3] + (effectData.level - 1) * (stat[4] or 0)
-          end
+  for traitName in pairs(storage.starPounds.traits.active) do
+    local traitConfig = starPounds.moduleFunc("traits", "getConfig", traitName)
+    if traitConfig and traitConfig.stats then
+      for _, stat in ipairs(traitConfig.stats) do
+        local entry = self.traitStats[stat[1]]
+        if not entry then
+          entry = {0, 1}
+          self.traitStats[stat[1]] = entry
         end
-      end
-    end
-  end
-  -- Options stats.
-  self.optionStats = {}
-  for _, optionConfig in ipairs(starPounds.options) do
-    if starPounds.hasOption(optionConfig.name) then
-      for _, stat in ipairs(optionConfig.stats or {}) do
-        self.optionStats[stat[1]] = self.optionStats[stat[1]] or {0, 1}
         if stat[2] == "add" then
-          self.optionStats[stat[1]][1] = self.optionStats[stat[1]][1] + stat[3]
+          entry[1] = entry[1] + stat[3]
         elseif stat[2] == "sub" then
-          self.optionStats[stat[1]][1] = self.optionStats[stat[1]][1] - stat[3]
+          entry[1] = entry[1] - stat[3]
         elseif stat[2] == "mult" then
-          self.optionStats[stat[1]][2] = self.optionStats[stat[1]][2] * stat[3]
-        elseif stat[2] == "override" then
-          self.optionStats[stat[1]][3] = stat[3]
+          entry[2] = entry[2] * stat[3]
         end
       end
     end
   end
+end
 
-  -- Accessory stats
+function stats:calculateEffects()
+  self.effectStats = {}
+  if not (storage.starPounds.effects and storage.starPounds.effects.active) then return end
+  for effectName, effectData in pairs(storage.starPounds.effects.active) do
+    local effectConfig = starPounds.moduleFunc("effects", "getConfig", effectName)
+    if effectConfig and effectConfig.stats then
+      local extraLevels = effectData.level - 1
+      for _, stat in ipairs(effectConfig.stats) do
+        local entry = self.effectStats[stat[1]]
+        if not entry then
+          entry = {0, 1}
+          self.effectStats[stat[1]] = entry
+        end
+        if stat[2] == "add" then
+          entry[1] = entry[1] + stat[3] + extraLevels * (stat[4] or 0)
+        elseif stat[2] == "sub" then
+          entry[1] = entry[1] - (stat[3] + extraLevels * (stat[4] or 0))
+        elseif stat[2] == "mult" then
+          entry[2] = entry[2] * stat[3] + extraLevels * (stat[4] or 0)
+        end
+      end
+    end
+  end
+end
+
+function stats:calculateOptions()
+  self.optionStats = {}
+  for _, optionConfig in ipairs(self.statOptions) do
+    if starPounds.hasOption(optionConfig.name) then
+      for _, stat in ipairs(optionConfig.stats) do
+        local entry = self.optionStats[stat[1]]
+        if not entry then
+          entry = {0, 1}
+          self.optionStats[stat[1]] = entry
+        end
+        if stat[2] == "add" then
+          entry[1] = entry[1] + stat[3]
+        elseif stat[2] == "sub" then
+          entry[1] = entry[1] - stat[3]
+        elseif stat[2] == "mult" then
+          entry[2] = entry[2] * stat[3]
+        elseif stat[2] == "override" then
+          entry[3] = stat[3]
+        end
+      end
+    end
+  end
+end
+
+function stats:calculate()
+  -- Skill stats.
+  self:calculateSkills()
+  -- Trait Stats.
+  self:calculateTraits()
+  -- Effect stats.
+  self:calculateEffects()
+  -- Options stats.
+  self:calculateOptions()
+  -- Accessory stats.
   self:accessoryMods()
-
-  starPounds.moduleFunc("data", "backup")
 end
 -- Skills -------------------------------------------------------
 function stats:skillBonus(stat)
@@ -229,6 +297,10 @@ function stats:accessoryMods(stat)
 end
 
 function stats:uninit()
+  if self.backup then
+    self.backup = false
+    starPounds.moduleFunc("data", "backup")
+  end
   starPounds.events:off("stats:calculate", self.updateEvent)
 end
 
