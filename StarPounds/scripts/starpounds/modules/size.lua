@@ -92,7 +92,6 @@ function size:init()
   -- Need this ready for other modules.
   starPounds.weight = storage.starPounds.weight
   self.oldWeight = nil
-  self.oldSizeIndex = nil
   starPounds.currentSize, starPounds.currentSizeIndex = self:get(storage.starPounds.weight)
   starPounds.weightMultiplier = 1
   starPounds.progress = self:progress()
