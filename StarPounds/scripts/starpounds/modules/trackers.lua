@@ -2,7 +2,7 @@ local trackers = starPounds.module:new("trackers")
 
 function trackers:init()
   -- Just incase this gets used on an init.
-  starPounds.progress = 0
+  starPounds.progress = starPounds.progress or 0
 end
 
 function trackers:update(dt)

@@ -87,11 +87,15 @@ function size:init()
     chest = "", chestVariant = "", chestIndex = 1,
     legs = "", legsIndex = 1
   }
-  -- Need this ready for other modules.
-  starPounds.currentSize, starPounds.currentSizeIndex = self:get(0)
-  starPounds.weightMultiplier = 1
   -- Just in case the data is out of range.
   self:setWeight(storage.starPounds.weight)
+  -- Need this ready for other modules.
+  starPounds.weight = storage.starPounds.weight
+  self.oldWeight = nil
+  self.oldSizeIndex = nil
+  starPounds.currentSize, starPounds.currentSizeIndex = self:get(storage.starPounds.weight)
+  starPounds.weightMultiplier = 1
+  starPounds.progress = self:progress()
   self:updateStats(true)
 end
 
