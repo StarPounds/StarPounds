@@ -132,31 +132,42 @@ function stats:calculateSkills()
   end
 end
 
+function stats:applyStats(statTable, statList, extraLevels)
+  statTable = statTable or {}
+  if not statList then return statTable end
+  extraLevels = extraLevels or 0
+  for _, stat in ipairs(statList) do
+    local entry = statTable[stat[1]]
+    if not entry then
+      entry = {0, 1}
+      statTable[stat[1]] = entry
+    end
+    local amount = (extraLevels > 0 and stat[4]) and (stat[3] + extraLevels * stat[4]) or stat[3]
+    if stat[2] == "add" then
+      entry[1] = entry[1] + amount
+    elseif stat[2] == "sub" then
+      entry[1] = entry[1] - amount
+    elseif stat[2] == "mult" then
+      entry[2] = entry[2] * amount
+    elseif stat[2] == "override" then
+      entry[3] = amount
+    end
+  end
+  return statTable
+end
+
 function stats:calculateTraits()
   self.traitStats = {}
   local speciesTraitStats = starPounds.moduleFunc("traits", "speciesTraitStats")
   if not speciesTraitStats then return end
   -- Can't just use this for the stat table since it doesn't recalculate if we edit it.
   for statName, conf in pairs(speciesTraitStats) do
-    self.traitStats[statName] = {conf[1], conf[2]}
+    self.traitStats[statName] = {conf[1], conf[2], conf[3]}
   end
   for traitName in pairs(storage.starPounds.traits.active) do
     local traitConfig = starPounds.moduleFunc("traits", "getConfig", traitName)
     if traitConfig and traitConfig.stats then
-      for _, stat in ipairs(traitConfig.stats) do
-        local entry = self.traitStats[stat[1]]
-        if not entry then
-          entry = {0, 1}
-          self.traitStats[stat[1]] = entry
-        end
-        if stat[2] == "add" then
-          entry[1] = entry[1] + stat[3]
-        elseif stat[2] == "sub" then
-          entry[1] = entry[1] - stat[3]
-        elseif stat[2] == "mult" then
-          entry[2] = entry[2] * stat[3]
-        end
-      end
+      self:applyStats(self.traitStats, traitConfig.stats)
     end
   end
 end
@@ -167,21 +178,7 @@ function stats:calculateEffects()
   for effectName, effectData in pairs(storage.starPounds.effects.active) do
     local effectConfig = starPounds.moduleFunc("effects", "getConfig", effectName)
     if effectConfig and effectConfig.stats then
-      local extraLevels = effectData.level - 1
-      for _, stat in ipairs(effectConfig.stats) do
-        local entry = self.effectStats[stat[1]]
-        if not entry then
-          entry = {0, 1}
-          self.effectStats[stat[1]] = entry
-        end
-        if stat[2] == "add" then
-          entry[1] = entry[1] + stat[3] + extraLevels * (stat[4] or 0)
-        elseif stat[2] == "sub" then
-          entry[1] = entry[1] - (stat[3] + extraLevels * (stat[4] or 0))
-        elseif stat[2] == "mult" then
-          entry[2] = entry[2] * stat[3] + extraLevels * (stat[4] or 0)
-        end
-      end
+      self:applyStats(self.effectStats, effectConfig.stats, effectData.level - 1)
     end
   end
 end
@@ -190,22 +187,7 @@ function stats:calculateOptions()
   self.optionStats = {}
   for _, optionConfig in ipairs(self.statOptions) do
     if starPounds.hasOption(optionConfig.name) then
-      for _, stat in ipairs(optionConfig.stats) do
-        local entry = self.optionStats[stat[1]]
-        if not entry then
-          entry = {0, 1}
-          self.optionStats[stat[1]] = entry
-        end
-        if stat[2] == "add" then
-          entry[1] = entry[1] + stat[3]
-        elseif stat[2] == "sub" then
-          entry[1] = entry[1] - stat[3]
-        elseif stat[2] == "mult" then
-          entry[2] = entry[2] * stat[3]
-        elseif stat[2] == "override" then
-          entry[3] = stat[3]
-        end
-      end
+      self:applyStats(self.optionStats, optionConfig.stats)
     end
   end
 end
