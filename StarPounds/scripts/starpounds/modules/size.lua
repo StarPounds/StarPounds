@@ -330,7 +330,8 @@ function size:updateStats(forceUpdate)
       sizeStats[#sizeStats + 1] = {stat = "maxHealth", baseMultiplier = healthMult}
     end
     -- Knockback.
-    local gritReduction = status.stat("activeMovementAbilities") <= 1 and -((starPounds.weightMultiplier - 1) * math.max(0, 1 - starPounds.getStat("knockbackResistance"))) or 0
+    local weightMultiplier = 1 + (starPounds.weightMultiplier - 1) * starPounds.getStat("weightMultiplier")
+    local gritReduction = status.stat("activeMovementAbilities") <= 1 and -((weightMultiplier - 1) * math.max(0, 1 - starPounds.getStat("knockbackResistance"))) or 0
     if gritReduction ~= 0 then
       sizeStats[#sizeStats + 1] = {stat = "grit", amount = gritReduction}
       sizeStats[#sizeStats + 1] = {stat = "knockbackThreshold", effectiveMultiplier = 1 - gritReduction}
