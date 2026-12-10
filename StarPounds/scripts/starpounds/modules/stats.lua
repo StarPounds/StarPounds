@@ -99,9 +99,9 @@ function stats:get(stat)
     -- Default amount (or 1, so we can boost stats that start at 0), modified by accessory values.
     local accessoryBonus = (base ~= 0 and base or 1) * self:accessoryMods(stat)
     -- Bonuses.
-    statAmount = base + self:traitBonus(stat) + self:skillBonus(stat) + self:effectBonus(stat) + self:statusEffectBonus(stat) + self:optionsBonus(stat) + accessoryBonus
+    statAmount = base + self:traitBonus(stat) + self:skillBonus(stat) + self:effectBonus(stat) + self:statusEffectBonus(stat) + self:environmentStatusBonus(stat) + self:optionsBonus(stat) + accessoryBonus
     -- Multipliers.
-    statAmount = statAmount * self:traitMult(stat) * self:effectMult(stat) * self:statusEffectMult(stat) * self:optionsMult(stat)
+    statAmount = statAmount * self:traitMult(stat) * self:effectMult(stat) * self:statusEffectMult(stat) * self:environmentStatusMult(stat) * self:optionsMult(stat)
   end
   -- Cap the stat between 0 and it's maxValue.
   cached = math.round(util.clamp(statAmount, statConfig.minValue or 0, statConfig.maxValue or math.huge), 4)
@@ -112,6 +112,30 @@ end
 function stats:getRaw(stat)
   stat = tostring(stat)
   return self.data.stats[stat]
+end
+
+function stats:breakdown(stat)
+  if type(stat) ~= "string" then stat = tostring(stat) end
+  local trait = self.traitStats[stat]
+  local effect = self.effectStats[stat]
+  local option = self.optionStats[stat]
+  return {
+    skillBonus = self.skillStats[stat] or 0,
+    traitBonus = trait and trait[1] or 0,
+    traitMult = trait and trait[2] or 1,
+    effectBonus = effect and effect[1] or 0,
+    effectMult = effect and effect[2] or 1,
+    statusBonus = self:statusEffectBonus(stat),
+    statusMult = self:statusEffectMult(stat),
+    statusOverride = self:statusEffectOverride(stat),
+    environmentBonus = self:environmentStatusBonus(stat),
+    environmentMult = self:environmentStatusMult(stat),
+    environmentOverride = self:environmentStatusOverride(stat),
+    optionsBonus = option and option[1] or 0,
+    optionsMult = option and option[2] or 1,
+    optionsOverride = option and option[3] or nil,
+    accessoryMod = self.accessoryModifiers[stat] or 0
+  }
 end
 
 function stats:calculateSkills()
@@ -241,6 +265,18 @@ end
 
 function stats:statusEffectOverride(stat)
   return starPounds.moduleFunc("statuses", "getStatusEffectOverride", stat)
+end
+-- Environment Status Effects -----------------------------------
+function stats:environmentStatusMult(stat)
+  return starPounds.moduleFunc("statuses", "getEnvironmentStatusMultiplier", stat) or 1
+end
+
+function stats:environmentStatusBonus(stat)
+  return starPounds.moduleFunc("statuses", "getEnvironmentStatusBonus", stat) or 0
+end
+
+function stats:environmentStatusOverride(stat)
+  return starPounds.moduleFunc("statuses", "getEnvironmentStatusOverride", stat)
 end
 -- Options ------------------------------------------------------
 function stats:optionsMult(stat)

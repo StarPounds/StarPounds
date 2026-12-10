@@ -20,6 +20,99 @@
           "tabWidth": 18,
           "tabs": [],
           "data": {
+            "overviewTab": {
+              "title": " ",
+              "id": "overview",
+              "icon": "icons/tabs/overview.png",
+              "contents": [
+                {"mode": "vertical", "expandMode": [1, 1], "spacing": 2},
+                {"type": "panel", "style": "convex", "mode": "vertical", "expandMode": [1, 0], "spacing": 0, "children": [
+                  2,
+                  {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+                    "spacer",
+                    {"type": "layout", "mode": "stack", "size": [222, 8], "children": [
+                      {"type": "label", "id": "overviewPrevSizeLabel", "fontSize": 7, "align": "left", "expandMode": [1, 0], "text": "^gray;-^reset;"},
+                      {"type": "label", "id": "overviewSizeLabel", "fontSize": 7, "align": "center", "expandMode": [1, 0], "text": "^#00ebce;Default^reset;"},
+                      {"type": "label", "id": "overviewNextSizeLabel", "fontSize": 7, "align": "right", "expandMode": [1, 0], "text": "^gray;-^reset;"}
+                    ]},
+                    "spacer"
+                  ]},
+                  {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+                    "spacer",
+                    {"type": "layout", "id": "overviewWeightBarLayout", "mode": "manual", "size": [226, 18], "children": [
+                      {"type": "image", "id": "overviewWeightBarBody", "position": [0, 0], "noAutoCrop": true, "file": "theme/default/weightBarBody.png"},
+                      {"type": "layout", "mode": "horizontal", "position": [2, 2], "size": [222, 14], "children": [
+                        {"type": "image", "id": "overviewWeightBarFill", "visible": false, "noAutoCrop": true, "file": "theme/default/weightBar.png"}
+                      ]},
+                      {"type": "image", "id": "overviewWeightBarOverlay", "position": [2, 2], "noAutoCrop": true, "file": "theme/default/weightBarOverlay.png"}
+                    ]},
+                    "spacer"
+                  ]},
+                  1,
+                  {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+                    "spacer",
+                    {"type": "layout", "mode": "stack", "size": [222, 9], "children": [
+                      {"type": "label", "id": "overviewStartWeightLabel", "fontSize": 7, "align": "left", "expandMode": [1, 0], "text": "^gray;0kg^reset;"},
+                      {"type": "label", "id": "overviewWeightLabel", "fontSize": 7, "align": "center", "expandMode": [1, 0], "text": "^#00ebce;0kg^reset;"},
+                      {"type": "label", "id": "overviewNextWeightLabel", "fontSize": 7, "align": "right", "expandMode": [1, 0], "text": ""}
+                    ]},
+                    "spacer"
+                  ]}
+                ]},
+                {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "spacing": 1, "children": [
+                  {"type": "panel", "style": "convex", "expandMode": [1, 1], "children": [
+                    {"type": "listItem", "id": "overviewSkillsCard", "buttonLike": true, "noAutoSelect": true, "expandMode": [1, 1], "padding": 1, "toolTip": "Click to open Skills.", "children": [
+                      {"spacing": 1},
+                      {"type": "image", "id": "overviewSkillsIcon", "size": [16, 16], "noAutoCrop": true, "file": "icons/tabs/skills_base.png"},
+                      {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "spacing": 0, "children": [
+                        {"type": "label", "fontSize": 7, "align": "left", "wrap": false, "text": "Skills"},
+                        {"type": "label", "id": "overviewSkillsValue", "fontSize": 6, "align": "left", "wrap": false, "text": "^gray;0 available^reset;"}
+                      ]}
+                    ]}
+                  ]},
+                  {"type": "panel", "style": "convex", "expandMode": [1, 1], "children": [
+                    {"type": "listItem", "id": "overviewAccessoryCard", "buttonLike": true, "noAutoSelect": true, "expandMode": [1, 1], "padding": 1, "toolTip": "Click to open Effects & Accessories.", "children": [
+                      {"spacing": 1},
+                      {"type": "image", "id": "overviewAccessoryIcon", "size": [16, 16], "noAutoCrop": true, "file": "backingimagering.png"},
+                      {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "spacing": 0, "children": [
+                        {"type": "label", "fontSize": 7, "align": "left", "wrap": false, "text": "Accessory"},
+                        {"type": "label", "id": "overviewAccessoryValue", "fontSize": 6, "align": "left", "wrap": false, "text": "^gray;None^reset;"}
+                      ]}
+                    ]}
+                  ]},
+                  {"type": "panel", "style": "convex", "expandMode": [1, 1], "children": [
+                    {"type": "listItem", "id": "overviewTraitsCard", "buttonLike": true, "noAutoSelect": true, "expandMode": [1, 1], "padding": 1, "toolTip": "Click to open Traits.", "children": [
+                      {"spacing": 1},
+                      {"type": "image", "id": "overviewTraitsIcon", "size": [16, 16], "noAutoCrop": true, "file": "traitActive.png"},
+                      {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "spacing": 0, "children": [
+                        {"type": "label", "fontSize": 7, "align": "left", "wrap": false, "text": "Traits"},
+                        {"type": "label", "id": "overviewTraitsValue", "fontSize": 6, "align": "left", "wrap": false, "text": "^gray;0 active^reset;"}
+                      ]}
+                    ]}
+                  ]},
+                  {"type": "panel", "style": "convex", "expandMode": [1, 1], "children": [
+                    {"type": "listItem", "id": "overviewEffectsCard", "buttonLike": true, "noAutoSelect": true, "expandMode": [1, 1], "padding": 1, "toolTip": "Click to open Active Effects.", "children": [
+                      {"spacing": 1},
+                      {"type": "image", "id": "overviewEffectsIcon", "size": [16, 16], "noAutoCrop": true, "file": "icons/tabs/effects_active.png"},
+                      {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "spacing": 0, "children": [
+                        {"type": "label", "fontSize": 7, "align": "left", "wrap": false, "text": "Effects"},
+                        {"type": "label", "id": "overviewEffectsValue", "fontSize": 6, "align": "left", "wrap": false, "text": "^gray;0 active^reset;"}
+                      ]}
+                    ]}
+                  ]}
+                ]},
+                {"type": "panel", "style": "convex", "mode": "vertical", "expandMode": [1, 1], "children": [
+                  {
+                    "type": "tabField",
+                    "id": "overviewStatsTabField",
+                    "layout": "horizontal",
+                    "noFocusFirstTab": true,
+                    "expandMode": [1, 1],
+                    "tabs": []
+                  }
+                ]}
+              ]
+            },
             "tabTemplate": [{"type": "panel", "style": "convex", "children": [
               {
                 "type": "scrollArea",
@@ -227,11 +320,26 @@
         {"type": "panel", "style": "convex", "children": [
           1,
           {"type": "image", "id": "descriptionIcon", "noAutoCrop": true, "scale": 2, "file": "/assetmissing.png"},
-          1,
+          {"type": "spacer", "id": "descriptionIconSpacer", "size": 1},
           {"type": "label", "id": "descriptionTitle", "align": "center", "fontSize": 10, "text": ""},
-          1,
+          {"type": "panel", "id": "overviewStatusPanel", "visible": false, "style": "concave", "expandMode": [1, 1], "children": [
+            1,
+            {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+              "spacer",
+              {"type": "canvas", "id": "overviewPortraitCanvas", "size": [46, 46]},
+              "spacer"
+            ]},
+            "spacer",
+            {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+              1,
+              {"type": "label", "id": "overviewStatusText", "fontSize": 7, "align": "center", "expandMode": [1, 0], "text": ""},
+              1
+            ]},
+            "spacer"
+          ]},
+          {"type": "spacer", "id": "descriptionTextSpacer", "size": 1},
           {"type": "label", "id": "descriptionText", "align": "center", "text": ""},
-          "spacer",
+          {"type": "spacer", "id": "descriptionSpacer"},
           {"type": "layout", "id": "descriptionWidget", "mode": "vertical", "children": []}
         ]},
         {"type": "layout", "id": "infoPanel", "mode": "vertical", "children": [
@@ -307,6 +415,26 @@
             {"id": "effectLevelDown", "type": "iconButton", "image": "/interface/pickleft.png", "hoverImage": "/interface/pickleftover.png", "pressImage": "/interface/pickleftover.png"},
             [{"id": "effectLevelValue", "type": "label", "fontSize": 7, "text": "1", "size": [28, 8], "align": "center"}],
             {"id": "effectLevelUp", "type": "iconButton", "image": "/interface/pickright.png", "hoverImage": "/interface/pickrightover.png", "pressImage": "/interface/pickrightover.png"}
+          ]}
+        ]},
+        {"type": "panel", "id": "overviewSidebarPanel", "visible": false, "expandMode": [1, 1], "size": [0, 100], "style": "convex", "children": [
+          1,
+          {"type": "label", "text": "Stats", "align": "center"},
+          {"type": "panel", "style": "concave", "expandMode": [1, 1], "children": [
+            {"type": "scrollArea", "children": [
+              {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "children": [
+                1,
+                {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
+                  1,
+                  {"type": "layout", "mode": "stack", "expandMode": [1, 0], "children": [
+                    {"type": "label", "id": "overviewQuickStatNames", "fontSize": 7, "align": "left", "expandMode": [1, 0], "text": ""},
+                    {"type": "label", "id": "overviewQuickStatValues", "fontSize": 7, "align": "right", "expandMode": [1, 0], "text": ""}
+                  ]},
+                  1
+                ]},
+                1
+              ]}
+            ]}
           ]}
         ]}
       ]
