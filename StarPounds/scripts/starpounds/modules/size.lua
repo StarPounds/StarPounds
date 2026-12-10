@@ -401,8 +401,8 @@ function size:updateStats(forceUpdate)
     end
 
 
-    local updateMultipliers = false
-    for _, value in pairs({"movementMultiplier", "jumpMultiplier", "swimMultiplier"}) do
+    local updateMultipliers = not self.controlModifiers
+    for _, value in pairs({"movementMultiplier", "jumpMultiplier", "swimMultiplier", "weightMultiplier"}) do
       if starPounds[value] ~= starPounds[value.."Old"] then
         starPounds[value.."Old"] = starPounds[value]
         updateMultipliers = true
