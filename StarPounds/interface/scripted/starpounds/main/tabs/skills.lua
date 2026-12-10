@@ -327,7 +327,7 @@ function skillsTab:updateStatInfoPanel(skill, currentLevel)
   local prettyName = stat.pretty:gsub("(%a)([%w_']*)", function(first, rest)
     return first:upper()..rest:lower()
   end)
-  infoCurrent:setText(string.format("^#%s;%s^reset; \n^clear;%s^reset; %s ^gray;%s", textColour, prettyName, nextString, amountString, nextString))
+  menu.helpers.setLabelText(infoCurrent, string.format("^#%s;%s^reset; \n^clear;%s^reset; %s ^gray;%s", textColour, prettyName, nextString, amountString, nextString))
 
   statInfo.toolTip = stat.description
   if stat.scaling then
@@ -346,8 +346,8 @@ function skillsTab:updateUnlockControls(skill, unlockedLevel, currentLevel, skil
   local skillMaxed = unlockedLevel == skill.levels
   local canUpgrade = (menu.isAdmin or (starPounds.level >= experienceCost and hasItems)) and not skillMaxed
 
-  unlockText:setText(useToggle and (currentLevel > 0 and "On" or "Off") or string.format("%s/%s", currentLevel, unlockedLevel))
-  unlockExperience:setText(string.format("^%s;%s XP", skillMaxed and "darkgray" or ((menu.enableUpgrades and canUpgrade) and "green" or "red"), (skillMaxed or not menu.enableUpgrades) and "-" or math.floor(experienceCost)))
+  menu.helpers.setLabelText(unlockText, useToggle and (currentLevel > 0 and "On" or "Off") or string.format("%s/%s", currentLevel, unlockedLevel))
+  menu.helpers.setLabelText(unlockExperience, string.format("^%s;%s XP", skillMaxed and "darkgray" or ((menu.enableUpgrades and canUpgrade) and "green" or "red"), (skillMaxed or not menu.enableUpgrades) and "-" or math.floor(experienceCost)))
 
   unlockToggle:setVisible(useToggle)
   unlockIncrease:setVisible(not useToggle)
@@ -435,6 +435,16 @@ function skillsTab:selectSkill(skill)
   self.selected = skill
 end
 
+function skillsTab:updateSelectedSkill()
+  local skill = self.selected
+  if not skill then return end
+  local starPounds = menu.starPounds
+  local currentLevel = starPounds.moduleFunc("skills", "level", skill.name)
+  local unlockedLevel = starPounds.moduleFunc("skills", "unlockedLevel", skill.name)
+  self:updateStatInfoPanel(skill, currentLevel)
+  self:updateUnlockControls(skill, unlockedLevel, currentLevel, self:getSkillItems(skill), self:hasSkillItems(skill))
+end
+
 function skillsTab:clearSelection()
   if self.selected then
     self:setSkillHighlight(self.selected, false)
@@ -448,10 +458,11 @@ function skillsTab:checkSkills()
   for _, skill in pairs(self.filtered) do
     if not skill.internal then
       local lockedWidget = _ENV[skill.name.."Skill_locked"]
-      lockedWidget:setVisible(false)
+      local unlockedLevel = starPounds.moduleFunc("skills", "unlockedLevel", skill.name)
+      local isLocked = false
 
       if skill.levels > 1 then
-        _ENV[skill.name.."Skill_backLevelText"]:setText(self:formatSkillLevel(skill.name))
+        menu.helpers.setLabelText(_ENV[skill.name.."Skill_backLevelText"], self:formatSkillLevel(skill.name))
       end
 
       if skill.requirements then
@@ -461,12 +472,12 @@ function skillsTab:checkSkills()
             menu.resetInfoPanel()
           end
         end
-        local unlocked = starPounds.moduleFunc("skills", "unlockedLevel", skill.name) > 0
-        lockedWidget:setVisible(not ((menu.enableUpgrades and hasRequirements) or menu.isAdmin or unlocked))
+        isLocked = not ((menu.enableUpgrades and hasRequirements) or menu.isAdmin or unlockedLevel > 0)
         lockedWidget.toolTip = requirements
       end
 
-      _ENV[skill.name.."Skill_check"]:setVisible(starPounds.moduleFunc("skills", "unlockedLevel", skill.name) == skill.levels)
+      lockedWidget:setVisible(isLocked)
+      _ENV[skill.name.."Skill_check"]:setVisible(unlockedLevel == skill.levels)
     end
   end
 end
@@ -490,8 +501,8 @@ function skillsTab:bindUnlockButtons()
     local experienceCost = starPounds.moduleFunc("skills", "upgradeCost", skill.name, unlockedLevel, unlockedLevel + 1)
     local canUpgrade = menu.isAdmin or (skillsTab:hasSkillItems(skill) and starPounds.level >= experienceCost)
 
-    skillsTab:selectSkill(skill)
     if unlockedLevel == skill.levels or not canUpgrade or not menu.enableUpgrades then
+      skillsTab:updateSelectedSkill()
       widget.playSound("/sfx/interface/clickon_error.ogg")
       return
     end
@@ -510,7 +521,7 @@ function skillsTab:bindUnlockButtons()
     starPounds.moduleFunc("experience", "removeLevel", menu.isAdmin and 0 or experienceCost)
 
     if skill.levels > 1 then
-      _ENV[skill.name.."Skill_backLevelText"]:setText(skillsTab:formatSkillLevel(skill.name))
+      menu.helpers.setLabelText(_ENV[skill.name.."Skill_backLevelText"], skillsTab:formatSkillLevel(skill.name))
     end
 
     skillsTab:checkSkills()
@@ -525,22 +536,26 @@ function skillsTab:bindUnlockButtons()
     local skill = skillsTab.selected
     if not skill then return end
     local starPounds = menu.starPounds
-    local targetLevel = metagui.checkShift()
-      and starPounds.moduleFunc("skills", "unlockedLevel", skill.name)
-      or (starPounds.moduleFunc("skills", "level", skill.name) + 1)
+    local currentLevel = starPounds.moduleFunc("skills", "level", skill.name)
+    local unlockedLevel = starPounds.moduleFunc("skills", "unlockedLevel", skill.name)
+    local targetLevel = metagui.checkShift() and unlockedLevel or util.clamp(currentLevel + 1, 0, unlockedLevel)
+    if targetLevel == currentLevel then return end
     starPounds.moduleFunc("skills", "set", skill.name, targetLevel)
-    skillsTab:selectSkill(skill)
-    _ENV[skill.name.."Skill_backLevelText"]:setText(skillsTab:formatSkillLevel(skill.name))
+    skillsTab:updateSelectedSkill()
+    menu.helpers.setLabelText(_ENV[skill.name.."Skill_backLevelText"], skillsTab:formatSkillLevel(skill.name))
   end
 
   function unlockDecrease:onClick()
     local skill = skillsTab.selected
     if not skill then return end
     local starPounds = menu.starPounds
-    local targetLevel = metagui.checkShift() and 0 or (starPounds.moduleFunc("skills", "level", skill.name) - 1)
+    local currentLevel = starPounds.moduleFunc("skills", "level", skill.name)
+    local unlockedLevel = starPounds.moduleFunc("skills", "unlockedLevel", skill.name)
+    local targetLevel = metagui.checkShift() and 0 or util.clamp(currentLevel - 1, 0, unlockedLevel)
+    if targetLevel == currentLevel then return end
     starPounds.moduleFunc("skills", "set", skill.name, targetLevel)
-    skillsTab:selectSkill(skill)
-    _ENV[skill.name.."Skill_backLevelText"]:setText(skillsTab:formatSkillLevel(skill.name))
+    skillsTab:updateSelectedSkill()
+    menu.helpers.setLabelText(_ENV[skill.name.."Skill_backLevelText"], skillsTab:formatSkillLevel(skill.name))
   end
 
   function unlockToggle:onClick()
@@ -550,7 +565,7 @@ function skillsTab:bindUnlockButtons()
     if starPounds.moduleFunc("skills", "unlockedLevel", skill.name) > 0 then
       local currentLevel = starPounds.moduleFunc("skills", "level", skill.name)
       starPounds.moduleFunc("skills", "set", skill.name, currentLevel == 0 and 1 or 0)
-      skillsTab:selectSkill(skill)
+      skillsTab:updateSelectedSkill()
     end
   end
 

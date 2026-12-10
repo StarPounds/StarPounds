@@ -185,6 +185,9 @@ function init()
   -- Add (technically a tab, but hidden) options and changelog button menus.
   menu.tabs.options:init()
   menu.tabs.changelog:init()
+  for _, tab in pairs(tabField.tabs) do
+    menu.helpers.skipHiddenSize(tab.contents)
+  end
   -- Hide the left tab area when there's only one tab.
   local visibleTabs = #menu.tabs.skills.tabs + (not inputData.hideOverview and 1 or 0) + (not inputData.hideEffects and 1 or 0) + (not inputData.hideTraits and 1 or 0)
   if visibleTabs <= 1 then
@@ -248,6 +251,9 @@ function update()
     menu.tabs.skills:onAdminChanged()
     menu.tabs.traits:onAdminChanged()
     menu.tabs.effects:onAdminChanged()
+    if menu.tabs.overview.tab then
+      menu.tabs.overview:onAdminChanged()
+    end
   end
 
   if currentLevel ~= starPounds.level then
@@ -257,6 +263,9 @@ function update()
 
     menu.tabs.skills:onLevelChanged()
     menu.tabs.traits:onLevelChanged()
+    if menu.tabs.overview.tab then
+      menu.tabs.overview:onLevelChanged()
+    end
   end
 
   updateControllerButton(dt)

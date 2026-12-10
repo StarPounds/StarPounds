@@ -20,15 +20,23 @@ function overview:init()
 
   self.portraitTimer = 1
   self.refreshTimer = 0
+  self.cardTimer = 1
   self.statFilter = "modified"
   self.statState = {}
   self.statsVersion = 1
+  self.lastStatsVersion = starPounds.moduleFunc("stats", "getVersion") or 1
   self.statsDirty = true
-  self.scalingDirty = false
+  self.skillsDirty = true
   self.accessoryDirty = true
+  self.traitsDirty = true
+  self.effectsDirty = true
   self.snapshot = {}
   self.cache = {}
   self.baseHealth = root.assetJson("/player.config:statusControllerSettings.stats.maxHealth.baseValue")
+
+  local measured = metagui.measureString("Ag", nil, 7)
+  self.statLabelHeight = math.max(8, (measured and measured[2]) or 9)
+  self.statRowHeight = self.statLabelHeight + 2
 
   self:setupPortrait()
   self:loadStatCatalog()
@@ -122,6 +130,11 @@ end
 
 function overview:setupStatTabs()
   overviewStatsTabField.bottomBar:setVisible(false)
+  if overviewStatsTabField.stack then
+    function overviewStatsTabField.stack:preferredSize()
+      return {0, 0}
+    end
+  end
   local firstStatTab = nil
   for _, tab in ipairs(self.statTabs) do
     local newTab = overviewStatsTabField:newTab({
@@ -139,6 +152,13 @@ function overview:setupStatTabs()
     })
     newTab.iconWidget.noAutoCrop = true
     newTab.tabWidget.toolTip = tab.toolTip
+    menu.helpers.skipHiddenSize(newTab.contents)
+    local scrollArea = _ENV["overviewStatsScroll_"..tab.id]
+    if scrollArea then
+      function scrollArea:preferredSize()
+        return {0, 0}
+      end
+    end
     if not firstStatTab then
       firstStatTab = newTab
     end
@@ -156,30 +176,72 @@ function overview:setupStatTabs()
   end
 end
 
+function overview:checkStatsVersion()
+  local version = menu.starPounds.moduleFunc("stats", "getVersion") or 1
+  if self.lastStatsVersion ~= version then
+    self.lastStatsVersion = version
+    self.statsVersion = (self.statsVersion or 1) + 1
+    self.statsDirty = true
+    return true
+  end
+  return false
+end
+
 function overview:onEnter()
   local activeStatTab = overviewStatsTabField.currentTab or overviewStatsTabField.tabs[self.statFilter]
   if activeStatTab and activeStatTab.contents then
     activeStatTab.contents:setVisible(true)
   end
+  self:checkStatsVersion()
+  self.skillsDirty = true
   self.accessoryDirty = true
+  self.traitsDirty = true
+  self.effectsDirty = true
   self:refresh(true, false)
   self.portraitTimer = 1
+  self.cardTimer = 1
+end
+
+function overview:onAdminChanged()
+  self.skillsDirty = true
+end
+
+function overview:onLevelChanged()
+  self.skillsDirty = true
 end
 
 function overview:onStatChanged(trace)
-  if trace == "size:changed" then
-    self.scalingDirty = true
-  elseif trace ~= "size:weightMultChanged" then
-    self.statsDirty = true
-    self.statsVersion = (self.statsVersion or 1) + 1
+  if trace == "size:changed" or trace == "size:weightMultChanged" then
+    return
   end
-  if trace == "accessories:set" or not trace then
+  if trace == "stats:timer" then
+    if self:checkStatsVersion() then
+      self.skillsDirty = true
+      self.traitsDirty = true
+      self.effectsDirty = true
+    end
+    return
+  end
+  self.lastStatsVersion = menu.starPounds.moduleFunc("stats", "getVersion") or self.lastStatsVersion
+  self.statsDirty = true
+  self.statsVersion = (self.statsVersion or 1) + 1
+  if not trace or trace == "accessories:set" then
     self.accessoryDirty = true
+  end
+  if not trace or trace == "skills:upgrade" or trace == "skills:forceUnlock" or trace == "skills:set" then
+    self.skillsDirty = true
+  end
+  if not trace or trace == "traits:add" or trace == "traits:remove" or trace == "traits:reset" then
+    self.traitsDirty = true
+  end
+  if not trace or trace == "effects:add" or trace == "effects:remove" or trace == "effects:reset" or trace == "effects:levelDecrease" then
+    self.effectsDirty = true
   end
 end
 
 function overview:onOptionChanged()
   self.accessoryDirty = true
+  self.skillsDirty = true
 end
 
 function overview:drawPortrait()
@@ -243,6 +305,9 @@ function overview:updateWeightBar()
 end
 
 function overview:updateSkillsCard()
+  if not self.skillsDirty then return end
+  self.skillsDirty = false
+
   local starPounds = menu.starPounds
   local skillsTab = menu.tabs.skills
   local playerLevel = starPounds.level or starPounds.moduleFunc("data", "get", "level") or 0
@@ -279,7 +344,7 @@ function overview:updateSkillsCard()
   if self.cache.skills == cacheKey then return end
   self.cache.skills = cacheKey
 
-  overviewSkillsValue:setText(string.format("%s%s available^reset;", availableCount > 0 and "^#b8eb00;" or "^gray;", availableCount))
+  menu.helpers.setLabelText(overviewSkillsValue, string.format("%s%s available^reset;", availableCount > 0 and "^#b8eb00;" or "^gray;", availableCount))
   if availableCount > 0 then
     local lines = {"^#ccbbff;Skills Available:^reset;"}
     local maxShown = 5
@@ -320,7 +385,7 @@ function overview:updateAccessoryCard()
   if not item then
     overviewAccessoryIcon:setFile("backingimagering.png")
     overviewAccessoryIcon:queueRedraw()
-    overviewAccessoryValue:setText("^gray;None^reset;")
+    menu.helpers.setLabelText(overviewAccessoryValue, "^gray;None^reset;")
     overviewAccessoryCard.toolTip = "No accessory equipped.\n^gray;Click to open effects.^reset;"
     return
   end
@@ -331,7 +396,7 @@ function overview:updateAccessoryCard()
   local shortDescription = menu.helpers.configParameter(item, "shortdescription", "Accessory")
   local plainDescription = menu.helpers.stripColourCodes(shortDescription)
   local displayName = #plainDescription <= 10 and plainDescription or (plainDescription:sub(1, 8):gsub("%s+$", "").."...")
-  overviewAccessoryValue:setText(string.format("^gray;%s^reset;", displayName))
+  menu.helpers.setLabelText(overviewAccessoryValue, string.format("^gray;%s^reset;", displayName))
 
   local lines = {shortDescription}
   for _, stat in ipairs(item.parameters and item.parameters.stats or {}) do
@@ -345,6 +410,9 @@ function overview:updateAccessoryCard()
 end
 
 function overview:updateTraitsCard()
+  if not self.traitsDirty then return end
+  self.traitsDirty = false
+
   local starPounds = menu.starPounds
   local traitsConfig = menu.tabs.traits.config
   local activeTraitKeys = {}
@@ -365,11 +433,14 @@ function overview:updateTraitsCard()
       remainingPoints = remainingPoints + traitConfig.points
     end
   end
-  overviewTraitsValue:setText(string.format("%s%s points", remainingPoints > 0 and "^#ccbbff;" or "^gray;", remainingPoints))
+  menu.helpers.setLabelText(overviewTraitsValue, string.format("%s%s points", remainingPoints > 0 and "^#ccbbff;" or "^gray;", remainingPoints))
   overviewTraitsCard.toolTip = string.format("^#ccbbff;Active traits: ^reset;%s\n^gray;Click to open traits.^reset;", #activeTraitKeys)
 end
 
 function overview:updateEffectsCard()
+  if not self.effectsDirty then return end
+  self.effectsDirty = false
+
   local starPounds = menu.starPounds
   local sortedKeys = menu.tabs.effects.sortedKeys
   if not sortedKeys then
@@ -402,7 +473,7 @@ function overview:updateEffectsCard()
   if self.cache.effects == cacheKey then return end
   self.cache.effects = cacheKey
 
-  overviewEffectsValue:setText(string.format("%s%s active^reset;", activeCount > 0 and "^lightgray;" or "^gray;", activeCount))
+  menu.helpers.setLabelText(overviewEffectsValue, string.format("%s%s active^reset;", activeCount > 0 and "^lightgray;" or "^gray;", activeCount))
   if activeCount > 0 then
     if activeCount > maxShown then
       activeLines[#activeLines + 1] = string.format("^gray;- %s more...^reset;", activeCount - maxShown)
@@ -434,25 +505,19 @@ function overview:fetchStatModifiers(statName, base)
 end
 
 function overview:buildStatRow(stat)
-  local starPounds = menu.starPounds
-  local statName = stat.key
   local modStat = stat.modStat
   local base = modStat.base or 0
-  local current = util.clamp(starPounds.getStat(statName), modStat.minValue or 0, modStat.maxValue or math.huge)
-  local mods = self:fetchStatModifiers(statName, base)
-  local delta = current - base
-  local isModified = math.abs(delta) >= 0.0005 or math.abs(mods.totalBonus) >= 0.0005 or math.abs(mods.totalMult - 1) >= 0.0005 or mods.override ~= nil
+  local current, raw, isModified, hasOverride = menu.starPounds.moduleFunc("stats", "summary", stat.key)
 
-  return {stat = stat, current = current, base = base, delta = delta, isModified = isModified, mods = mods}
+  return {stat = stat, current = current, raw = raw, base = base, delta = current - base, isModified = isModified, hasOverride = hasOverride}
 end
 
 function overview:formatStatValueDisplay(row)
   local modStat = row.stat.modStat
-  local mods = row.mods
-  local atMax = modStat.maxValue ~= nil and ((mods.raw > modStat.maxValue + 0.0005) or (row.isModified and row.current >= modStat.maxValue - 0.0005))
-  local atMin = modStat.minValue ~= nil and ((mods.raw < modStat.minValue - 0.0005) or (row.isModified and row.current <= modStat.minValue + 0.0005))
+  local atMax = modStat.maxValue ~= nil and ((row.raw > modStat.maxValue + 0.0005) or (row.isModified and row.current >= modStat.maxValue - 0.0005))
+  local atMin = modStat.minValue ~= nil and ((row.raw < modStat.minValue - 0.0005) or (row.isModified and row.current <= modStat.minValue + 0.0005))
 
-  if mods.override ~= nil or atMax or atMin then
+  if row.hasOverride or atMax or atMin then
     return string.format("^yellow;%s^reset;", menu.helpers.formatStatNumber(modStat, row.current))
   elseif not row.isModified then
     return string.format("^gray;%s^reset;", menu.helpers.formatStatNumber(modStat, row.current))
@@ -466,7 +531,7 @@ end
 function overview:buildStatTooltip(row, scalingFactor)
   local stat = row.stat
   local modStat = stat.modStat
-  local mods = row.mods
+  local mods = row.mods or self:fetchStatModifiers(stat.key, row.base)
 
   local lines = {string.format("%s%s^reset;", modStat.colour and ("^#"..modStat.colour..";") or "^#ccbbff;", modStat.pretty or stat.key)}
   if modStat.description then
@@ -533,159 +598,124 @@ function overview:buildStatTooltip(row, scalingFactor)
   return table.concat(lines, "\n")
 end
 
-function overview:applyStatRow(filter, statsList, tabState, index, row, scalingFactor)
+function overview:getStatTooltip(slot)
+  local row = slot.row
+  if not row then return nil end
+  local starPounds = menu.starPounds
+  local scalingFactor = row.stat.modStat.scaling and (starPounds.isEnabled() and (starPounds.moduleFunc("size", "effectScaling") or 0) or 0) or 0
+  if slot.toolTip and slot.toolTipVersion == self.statsVersion and slot.toolTipScaling == scalingFactor then
+    return slot.toolTip
+  end
+  slot.toolTip = self:buildStatTooltip(row, scalingFactor)
+  slot.toolTipVersion = self.statsVersion
+  slot.toolTipScaling = scalingFactor
+  return slot.toolTip
+end
+
+local function addListChild(listWidget, def)
+  local prev = rawget(listWidget, "queueGeometryUpdate")
+  listWidget.queueGeometryUpdate = function() end
+  local child = listWidget:addChild(def)
+  listWidget.queueGeometryUpdate = prev
+  return child
+end
+
+function overview:applyStatRow(filter, statsList, tabState, index, row)
   local modStat = row.stat.modStat
-  local mods = row.mods
-  local rowKey = string.format("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
-    row.stat.key, row.current,
-    mods.skillBonus, mods.traitBonus, mods.traitMult,
-    mods.effectBonus, mods.effectMult,
-    mods.statusBonus, mods.statusMult, tostring(mods.statusOverride),
-    mods.environmentBonus, mods.environmentMult, tostring(mods.environmentOverride),
-    mods.optionsBonus, mods.optionsMult, tostring(mods.optionsOverride),
-    mods.accessoryMod, modStat.scaling and scalingFactor or 0
-  )
+  local rowKey = string.format("%s|%s|%s|%s|%s", row.stat.key, row.current, row.raw, row.isModified and 1 or 0, row.hasOverride and 1 or 0)
 
   local slot = tabState.slots[index]
   if slot and slot.rowKey == rowKey then
     slot.row = row
+    slot.toolTip = nil
     if not slot.visible then
-      slot.item:setVisible(true)
+      menu.helpers.setVisible(slot.item, true, true)
       slot.visible = true
-      return true
+      return true, false
     end
-    return false
+    return false, false
   end
 
   local statName = string.format("%s%s^reset;", modStat.colour and ("^#"..modStat.colour..";") or "^lightgray;", row.stat.pretty)
   local statValue = self:formatStatValueDisplay(row)
-  local toolTip = self:buildStatTooltip(row, scalingFactor)
 
   if not slot then
     local itemId = string.format("overviewStatRow_%s_%s", filter, index)
     local nameId = string.format("overviewStatName_%s_%s", filter, index)
     local valueId = string.format("overviewStatValue_%s_%s", filter, index)
-    statsList:addChild({
-      type = "listItem", id = itemId, noAutoSelect = true, padding = 1, expandMode = {1, 0}, toolTip = toolTip, children = {
+    addListChild(statsList, {
+      type = "listItem", id = itemId, noAutoSelect = true, padding = 1, expandMode = {1, 0}, children = {
         {mode = "stack"},
         {type = "label", id = nameId, fontSize = 7, align = "left", wrap = false, expandMode = {1, 0}, text = statName},
         {type = "label", id = valueId, fontSize = 7, align = "right", wrap = false, expandMode = {1, 0}, text = statValue}
       }
     })
-    tabState.slots[index] = {
-      item = _ENV[itemId],
-      nameLabel = _ENV[nameId],
-      valueLabel = _ENV[valueId],
+    local item = _ENV[itemId]
+    local nameLabel = _ENV[nameId]
+    local valueLabel = _ENV[valueId]
+    local rowHeight = self.statRowHeight
+    local labelHeight = self.statLabelHeight
+    function item:preferredSize(width) return {width or 0, rowHeight} end
+    function nameLabel:preferredSize(width) return {width or 0, labelHeight} end
+    function valueLabel:preferredSize(width) return {width or 0, labelHeight} end
+
+    slot = {
+      item = item,
+      nameLabel = nameLabel,
+      valueLabel = valueLabel,
       nameText = statName,
       valueText = statValue,
-      toolTip = toolTip,
       rowKey = rowKey,
       visible = true,
       row = row
     }
-    return true
+    function item:getToolTip()
+      return overview:getStatTooltip(slot)
+    end
+    tabState.slots[index] = slot
+    return true, true
   end
 
   local layoutChanged = false
   slot.row = row
   slot.rowKey = rowKey
+  slot.toolTip = nil
   if not slot.visible then
-    slot.item:setVisible(true)
+    menu.helpers.setVisible(slot.item, true, true)
     slot.visible = true
     layoutChanged = true
   end
   if slot.nameText ~= statName then
-    slot.nameLabel:setText(statName)
+    menu.helpers.setLabelText(slot.nameLabel, statName)
     slot.nameText = statName
   end
   if slot.valueText ~= statValue then
-    slot.valueLabel:setText(statValue)
+    menu.helpers.setLabelText(slot.valueLabel, statValue)
     slot.valueText = statValue
   end
-  if slot.toolTip ~= toolTip then
-    slot.item.toolTip = toolTip
-    slot.toolTip = toolTip
-  end
-  return layoutChanged
+  return layoutChanged, false
 end
 
-function overview:updateScalingStats()
-  local filter = self.statFilter
+function overview:populateStats(filter, maxNewRows)
   local tabState = self.statState[filter]
-  if not tabState then return end
-
-  local starPounds = menu.starPounds
-  local scalingFactor = starPounds.isEnabled() and (starPounds.moduleFunc("size", "effectScaling") or 0) or 0
-  if tabState.scalingFactor == scalingFactor then return end
-  tabState.scalingFactor = scalingFactor
+  if not (tabState and tabState.pending) then return end
 
   local statsList = _ENV["overviewStatsList_"..filter]
-  local layoutChanged = false
-  for i = 1, #tabState.slots do
-    local slot = tabState.slots[i]
-    if slot.visible and slot.row and slot.row.stat.modStat.scaling then
-      if self:applyStatRow(filter, statsList, tabState, i, slot.row, scalingFactor) then
-        layoutChanged = true
-      end
-    end
-  end
-
-  if layoutChanged then
-    statsList:queueGeometryUpdate()
-    _ENV["overviewStatsScroll_"..filter]:queueGeometryUpdate()
-  end
-end
-
-function overview:updateStats(force)
-  local starPounds = menu.starPounds
-  local filter = self.statFilter
-  local statsList = _ENV["overviewStatsList_"..filter]
-  local tabState = self.statState[filter]
-  if not tabState then
-    tabState = {slots = {}, emptyLabel = nil, emptyVisible = false}
-    self.statState[filter] = tabState
-  end
-
-  local scalingFactor = starPounds.isEnabled() and (starPounds.moduleFunc("size", "effectScaling") or 0) or 0
-  if not force and tabState.completedVersion == self.statsVersion then
-    if tabState.scalingFactor ~= scalingFactor then
-      self:updateScalingStats()
-    end
-    return
-  end
-
-  tabState.scalingFactor = scalingFactor
-  local statList = filter == "modified" and self.stats or (self.statsByTab[filter] or {})
-  local rowIndex = 1
+  local rows = tabState.rows or {}
   local layoutChanged = false
 
-  for _, stat in ipairs(statList) do
-    local row = self:buildStatRow(stat)
-    if filter ~= "modified" or row.isModified then
-      if tabState.emptyLabel and tabState.emptyVisible then
-        tabState.emptyLabel:setVisible(false)
-        tabState.emptyVisible = false
-        layoutChanged = true
-      end
-      if self:applyStatRow(filter, statsList, tabState, rowIndex, row, scalingFactor) then
-        layoutChanged = true
-      end
-      rowIndex = rowIndex + 1
-    end
-  end
-
-  if rowIndex == 1 then
+  if #rows == 0 then
     for i = 1, #tabState.slots do
       local slot = tabState.slots[i]
       if slot.visible then
-        slot.item:setVisible(false)
+        menu.helpers.setVisible(slot.item, false, true)
         slot.visible = false
         layoutChanged = true
       end
     end
     if not tabState.emptyLabel then
       local emptyId = "overviewStatEmpty_"..filter
-      statsList:addChild({
+      addListChild(statsList, {
         type = "label", id = emptyId, fontSize = 7, align = "center", expandMode = {1, 0},
         text = filter == "modified" and "\n^gray;No modified stats." or "\n^gray;No stats in this category.^reset;"
       })
@@ -693,25 +723,94 @@ function overview:updateStats(force)
       tabState.emptyVisible = true
       layoutChanged = true
     elseif not tabState.emptyVisible then
-      tabState.emptyLabel:setVisible(true)
+      menu.helpers.setVisible(tabState.emptyLabel, true, true)
       tabState.emptyVisible = true
       layoutChanged = true
     end
+    tabState.pending = false
+    tabState.rows = nil
   else
-    for i = rowIndex, #tabState.slots do
-      local slot = tabState.slots[i]
-      if slot.visible then
-        slot.item:setVisible(false)
-        slot.visible = false
-        layoutChanged = true
+    if tabState.emptyLabel and tabState.emptyVisible then
+      menu.helpers.setVisible(tabState.emptyLabel, false, true)
+      tabState.emptyVisible = false
+      layoutChanged = true
+    end
+    local createdCount = 0
+    for i = tabState.nextRow, #rows do
+      local changed, created = self:applyStatRow(filter, statsList, tabState, i, rows[i])
+      if changed then layoutChanged = true end
+      tabState.nextRow = i + 1
+      if created then
+        createdCount = createdCount + 1
+        if createdCount >= maxNewRows and i < #rows then
+          break
+        end
       end
+    end
+    if tabState.nextRow > #rows then
+      for i = #rows + 1, #tabState.slots do
+        local slot = tabState.slots[i]
+        if slot.visible then
+          menu.helpers.setVisible(slot.item, false, true)
+          slot.visible = false
+          layoutChanged = true
+        end
+      end
+      tabState.pending = false
+      tabState.rows = nil
     end
   end
 
-  tabState.completedVersion = self.statsVersion
   if layoutChanged then
-    statsList:queueGeometryUpdate()
-    _ENV["overviewStatsScroll_"..filter]:queueGeometryUpdate()
+    menu.helpers.updateGeometry(_ENV["overviewStatsScroll_"..filter])
+  end
+end
+
+function overview:updateStats(force)
+  local filter = self.statFilter
+  local tabState = self.statState[filter]
+  if not tabState then
+    tabState = {slots = {}, emptyLabel = nil, emptyVisible = false}
+    self.statState[filter] = tabState
+  end
+
+  if not force and tabState.completedVersion == self.statsVersion and not tabState.pending then
+    return
+  end
+
+  local statList = filter == "modified" and self.stats or (self.statsByTab[filter] or {})
+  local rows = {}
+  for _, stat in ipairs(statList) do
+    local row = self:buildStatRow(stat)
+    if filter ~= "modified" or row.isModified then
+      rows[#rows + 1] = row
+    end
+  end
+
+  tabState.rows = rows
+  tabState.nextRow = 1
+  tabState.pending = true
+  tabState.completedVersion = self.statsVersion
+  self:populateStats(filter, 16)
+end
+
+local function setQuickStats(namesText, valuesText)
+  local formattedNames = metagui.formatText(namesText)
+  local formattedValues = metagui.formatText(valuesText)
+  if overviewQuickStatNames.text == formattedNames and overviewQuickStatValues.text == formattedValues then
+    return
+  end
+  local _, oldLines = (overviewQuickStatNames.text or ""):gsub("\n", "")
+  local _, newLines = formattedNames:gsub("\n", "")
+  if oldLines == newLines and overviewQuickStatNames.size and overviewQuickStatNames.size[1] > 0 then
+    menu.helpers.setLabelText(overviewQuickStatNames, namesText)
+    menu.helpers.setLabelText(overviewQuickStatValues, valuesText)
+  else
+    overviewQuickStatNames.text = formattedNames
+    overviewQuickStatNames:queueRedraw()
+    overviewQuickStatValues.text = formattedValues
+    overviewQuickStatValues:queueRedraw()
+    menu.helpers.updateGeometry(overviewSidebarScroll)
   end
 end
 
@@ -723,16 +822,12 @@ function overview:updateSidebar()
   local currentSize = enabled and starPounds.currentSize or {size = "", healthMultiplier = 1, movementMultiplier = 1}
   local weightMultiplier = enabled and (starPounds.weightMultiplier or 1) or 1
 
-  descriptionTitle:setText(world.entityName(player.id()) or "Character")
+  menu.helpers.setLabelText(descriptionTitle, world.entityName(player.id()) or "Character")
   local statusText = string.format("%s\n%s%s^reset;", enabled and "^green;< Enabled >^reset;" or "^red;< Disabled >^reset;", enabled and "^#00ebce;" or "^gray;", menu.helpers.titleCase(currentSize.size))
-  local statusLabel = overviewStatusText or descriptionText
-  if statusLabel and statusLabel.text ~= metagui.formatText(statusText) then
-    statusLabel:setText(statusText)
-  end
+  menu.helpers.setLabelText(overviewStatusText or descriptionText, statusText)
 
   if not enabled then
-    overviewQuickStatNames:setText("^gray;Mod disabled.^reset;")
-    overviewQuickStatValues:setText("")
+    setQuickStats("^gray;Mod disabled.^reset;", "")
     return
   end
 
@@ -784,14 +879,7 @@ function overview:updateSidebar()
 
   local namesText = #names == 0 and "^gray;No changed stats.^reset;" or table.concat(names, "\n")
   local valuesText = #names == 0 and "" or table.concat(values, "\n")
-  local formattedNames = metagui.formatText(namesText)
-  local formattedValues = metagui.formatText(valuesText)
-  if overviewQuickStatNames.text ~= formattedNames then
-    overviewQuickStatNames:setText(namesText)
-    overviewQuickStatValues:setText(valuesText)
-  elseif overviewQuickStatValues.text ~= formattedValues then
-    menu.helpers.setLabelText(overviewQuickStatValues, valuesText)
-  end
+  setQuickStats(namesText, valuesText)
 end
 
 function overview:refresh(forcePortrait, forceStats)
@@ -808,10 +896,6 @@ function overview:refresh(forcePortrait, forceStats)
   if forceStats or self.statsDirty or tabNeedsUpdate then
     self:updateStats(forceStats)
     self.statsDirty = false
-    self.scalingDirty = false
-  elseif self.scalingDirty then
-    self:updateScalingStats()
-    self.scalingDirty = false
   end
 
   local starPounds = menu.starPounds
@@ -824,6 +908,11 @@ end
 function overview:update(dt)
   if not (self.tab and menu.isCurrentTab("overview")) then return end
 
+  local activeState = self.statState[self.statFilter]
+  if activeState and activeState.pending then
+    self:populateStats(self.statFilter, 10)
+  end
+
   local starPounds = menu.starPounds
   local enabledChanged = self.snapshot.enabled ~= starPounds.isEnabled()
   local sizeChanged = self.snapshot.sizeIndex ~= starPounds.currentSizeIndex or self.snapshot.variant ~= starPounds.currentVariant or enabledChanged
@@ -833,8 +922,6 @@ function overview:update(dt)
     if enabledChanged then
       self.statsDirty = true
       self.statsVersion = (self.statsVersion or 1) + 1
-    elseif self.snapshot.sizeIndex ~= starPounds.currentSizeIndex then
-      self.scalingDirty = true
     end
     self:refresh(false, false)
     self.refreshTimer = 0.25
@@ -843,23 +930,27 @@ function overview:update(dt)
     end
     return
   end
-
+  -- Update the cards (skills available, effects, etc) every second, just in case we pick up an item or an effect expires.
+  self.cardTimer = math.max(self.cardTimer - dt, 0)
+  if self.cardTimer == 0 then
+    self.cardTimer = 1
+    self.skillsDirty = true
+    self.effectsDirty = true
+  end
+  -- Refresh player stats and weight.
   self.refreshTimer = math.max(self.refreshTimer - dt, 0)
   if self.refreshTimer == 0 then
     self.refreshTimer = 0.25
+    self:checkStatsVersion()
     self:updateWeightBar()
     self:updateSummaryCards()
     self:updateSidebar()
     if self.statsDirty then
       self:updateStats(false)
       self.statsDirty = false
-      self.scalingDirty = false
-    elseif self.scalingDirty then
-      self:updateScalingStats()
-      self.scalingDirty = false
     end
   end
-
+  -- Refresh the portrait.
   self.portraitTimer = math.max(self.portraitTimer - dt, 0)
   if self.portraitTimer == 0 then
     self.portraitTimer = 1

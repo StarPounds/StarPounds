@@ -8,17 +8,52 @@ end
 function helpers.setButtonImage(targetWidget, baseImage, crop)
   targetWidget:setImage(baseImage, baseImage, baseImage..(crop or ""))
 end
-
 -- Small optimisation. Doesn't redraw the label if the text is the same.
 function helpers.setLabelText(label, text)
+  if not label then return end
   local formatted = metagui.formatText(text)
   if label.text == formatted then return end
-  if label.size[1] > 0 then
+  if label.size and label.size[1] > 0 then
     label.text = formatted
     label:queueRedraw()
   else
     label:setText(text)
   end
+end
+-- Updates a widget without making the whole window update.
+function helpers.updateGeometry(targetWidget)
+  if not targetWidget then return end
+  if targetWidget.size and targetWidget.size[1] > 0 and targetWidget.size[2] > 0 then
+    targetWidget:updateGeometry(true)
+    targetWidget:applyGeometry()
+  else
+    targetWidget:queueGeometryUpdate()
+  end
+end
+-- Same as the normal setVisible, but doesn't trigger the whole window to be redrawn if skipRedraw is true.
+function helpers.setVisible(targetWidget, visible, skipRedraw)
+  visible = not not visible
+  if targetWidget.visible == visible then return false end
+  if not skipRedraw then
+    targetWidget:setVisible(visible)
+    return true
+  end
+  targetWidget.visible = visible
+  if not visible then
+    targetWidget:applyGeometry()
+    for _, child in pairs(targetWidget.children or {}) do
+      if child.applyGeometry then child:applyGeometry() end
+    end
+  end
+  return true
+end
+-- Skip preferredSize checks on hidden widgets.
+function helpers.skipHiddenSize(targetWidget)
+  if not targetWidget then return end
+  targetWidget.preferredSize = util.wrapFunction(targetWidget.preferredSize, function(preferredSize, self, width)
+    if not self.visible then return {0, 0} end
+    return preferredSize(self, width)
+  end)
 end
 
 function helpers.configParameter(item, keyName, defaultValue)

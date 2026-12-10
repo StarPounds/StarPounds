@@ -421,7 +421,7 @@
           1,
           {"type": "label", "text": "Stats", "align": "center"},
           {"type": "panel", "style": "concave", "expandMode": [1, 1], "children": [
-            {"type": "scrollArea", "children": [
+            {"type": "scrollArea", "id": "overviewSidebarScroll", "children": [
               {"type": "layout", "mode": "vertical", "expandMode": [1, 0], "children": [
                 1,
                 {"type": "layout", "mode": "horizontal", "expandMode": [1, 0], "children": [
