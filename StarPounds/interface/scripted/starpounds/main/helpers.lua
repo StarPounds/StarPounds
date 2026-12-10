@@ -55,6 +55,16 @@ function helpers.skipHiddenSize(targetWidget)
     return preferredSize(self, width)
   end)
 end
+-- Makes listItems (including tabs) play button hover sounds.
+function helpers.addHoverSound(targetWidget)
+  if not targetWidget then return end
+  targetWidget.onMouseEnter = util.wrapFunction(targetWidget.onMouseEnter, function(onMouseEnter, self)
+    onMouseEnter(self)
+    if theme and theme.onButtonHover then
+      theme.onButtonHover(self)
+    end
+  end)
+end
 
 function helpers.configParameter(item, keyName, defaultValue)
   if item.parameters and item.parameters[keyName] ~= nil then

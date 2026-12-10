@@ -188,6 +188,15 @@ function init()
   for _, tab in pairs(tabField.tabs) do
     menu.helpers.skipHiddenSize(tab.contents)
   end
+  -- Make tab buttons play the hover sound. (I have no idea why they don't do this already)
+  for _, fieldId in ipairs({"tabField", "overviewStatsTabField", "effectsTabField", "optionsTabField", "changelogTabField"}) do
+    local field = _ENV[fieldId]
+    if field and field.tabs then
+      for _, tab in pairs(field.tabs) do
+        menu.helpers.addHoverSound(tab.tabWidget)
+      end
+    end
+  end
   -- Hide the left tab area when there's only one tab.
   local visibleTabs = #menu.tabs.skills.tabs + (not inputData.hideOverview and 1 or 0) + (not inputData.hideEffects and 1 or 0) + (not inputData.hideTraits and 1 or 0)
   if visibleTabs <= 1 then

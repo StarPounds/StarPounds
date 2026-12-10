@@ -126,6 +126,10 @@ function overview:setupSummaryCards()
       menu.tabs.traits.tab:select()
     end
   end
+  -- Add hover sound to card buttons.
+  for _, card in ipairs({overviewSkillsCard, overviewAccessoryCard, overviewTraitsCard, overviewEffectsCard}) do
+    menu.helpers.addHoverSound(card)
+  end
 end
 
 function overview:setupStatTabs()
