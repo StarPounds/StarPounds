@@ -4,6 +4,7 @@ function stats:init()
   message.setHandler("starPounds.stats.get", function(_, _, ...) return self:get(...) end)
 
   self.cache = {}
+  self.version = 1
 
   self.skills = starPounds.moduleFunc("skills", "getSkillList")
   self.skillStats = {}
@@ -51,6 +52,7 @@ function stats.updateEvent(trace) -- Trace shows you where the 'change' is comin
   end
   -- Kill the cache, and only recalculate the affected stat type.
   self.cache = {}
+  local changed = true
   if trace == "statuses:updateStats" then
     -- Status modifiers are already cached by the statuses module.
   elseif trace == "skills:upgrade" or trace == "skills:forceUnlock" or trace == "skills:set" then
@@ -71,10 +73,15 @@ function stats.updateEvent(trace) -- Trace shows you where the 'change' is comin
     self:accessoryMods()
     self.backup = true
   elseif trace == "stats:timer" then
+    local oldSkills, oldTraits, oldEffects, oldOptions, oldAccessories = self.skillStats, self.traitStats, self.effectStats, self.optionStats, self.accessoryModifiers
     self:calculate()
+    changed = not (compare(oldSkills, self.skillStats) and compare(oldTraits, self.traitStats) and compare(oldEffects, self.effectStats) and compare(oldOptions, self.optionStats) and compare(oldAccessories, self.accessoryModifiers))
   else
     self:calculate()
     self.backup = true
+  end
+  if changed then
+    self.version = (self.version or 1) + 1
   end
   starPounds.moduleFunc("size", "updateStats", true)
 end
@@ -112,6 +119,33 @@ end
 function stats:getRaw(stat)
   stat = tostring(stat)
   return self.data.stats[stat]
+end
+
+function stats:getVersion()
+  return self.version or 1
+end
+
+function stats:summary(stat)
+  if type(stat) ~= "string" then stat = tostring(stat) end
+  local statConfig = self.data.stats[stat]
+  if not statConfig then return 0, 0, false, false end
+
+  local base = statConfig.base or 0
+  local trait = self.traitStats[stat]
+  local effect = self.effectStats[stat]
+  local option = self.optionStats[stat]
+
+  local override = option and option[3]
+  if override == nil then override = self:statusEffectOverride(stat) end
+  if override == nil then override = self:environmentStatusOverride(stat) end
+
+  local totalBonus = (self.skillStats[stat] or 0) + (trait and trait[1] or 0) + (effect and effect[1] or 0) + self:statusEffectBonus(stat) + self:environmentStatusBonus(stat) + (option and option[1] or 0) + ((base ~= 0 and base or 1) * (self.accessoryModifiers[stat] or 0))
+  local totalMult = (trait and trait[2] or 1) * (effect and effect[2] or 1) * self:statusEffectMult(stat) * self:environmentStatusMult(stat) * (option and option[2] or 1)
+  local raw = override ~= nil and override or ((base + totalBonus) * totalMult)
+  local current = self:get(stat)
+  local isModified = math.abs(current - base) >= 0.0005 or math.abs(totalBonus) >= 0.0005 or math.abs(totalMult - 1) >= 0.0005 or override ~= nil
+
+  return current, raw, isModified, override ~= nil
 end
 
 function stats:breakdown(stat)
@@ -298,17 +332,16 @@ function stats:accessoryMods(stat)
   -- Argument sanitisation.
   stat = stat and tostring(stat) or nil
   if not stat then
-    for k in pairs(self.accessoryModifiers) do
-      self.accessoryModifiers[k] = nil
-    end
+    local modifiers = {}
     local accessory = starPounds.moduleFunc("accessories", "get")
     if accessory then
       for _, stat in pairs(configParameter(accessory, "stats", {})) do
         if self.data.stats[stat.name] then
-          self.accessoryModifiers[stat.name] = math.round((self.accessoryModifiers[stat.name] or 0) + stat.modifier, 3)
+          modifiers[stat.name] = math.round((modifiers[stat.name] or 0) + stat.modifier, 3)
         end
       end
     end
+    self.accessoryModifiers = modifiers
   else
     return self.accessoryModifiers[stat] or 0
   end
