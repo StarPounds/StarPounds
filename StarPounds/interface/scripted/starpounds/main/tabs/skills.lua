@@ -233,7 +233,7 @@ function skillsTab:getRequirementsTooltip(skill)
     if unlocked == 0 then
       for subSkill, subLevel in pairs(reqSkillConfig.requirements or {}) do
         if starPounds.moduleFunc("skills", "unlockedLevel", subSkill) < subLevel then
-          name = name:lower():gsub("[a-z]", ancientText)
+          name = menu.helpers.toAncientText(name)
           break
         end
       end

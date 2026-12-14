@@ -12,7 +12,7 @@ menu = {
   currentTab = nil,
   isAdmin = false,
   enableUpgrades = false,
-  initialized = false
+  initialised = false
 }
 
 require(metagui.path("helpers.lua"))
@@ -209,7 +209,7 @@ function init()
     initialTab:select()
   end
 
-  menu.initialized = true
+  menu.initialised = true
   menu.resetInfoPanel()
   menu.tabs.skills:checkSkills()
   if menu.isCurrentTab("overview") then
@@ -301,7 +301,7 @@ function update()
 end
 
 function tabField:onTabChanged(tab, previous)
-  if not menu.initialized or not tab then return end
+  if not menu.initialised or not tab then return end
   if previous and previous.module and previous.module.onLeave then
     previous.module:onLeave(previous)
   end

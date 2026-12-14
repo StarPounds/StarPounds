@@ -34,7 +34,7 @@ function changelogTab:init()
 
   function changelogTabField:onTabChanged()
     changelogTab:clearSelection()
-    if menu.initialized then
+    if menu.initialised then
       menu.resetInfoPanel()
     end
   end

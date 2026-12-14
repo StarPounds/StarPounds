@@ -17,6 +17,7 @@ function effectsTab:init()
   self.selectedEffect = nil
   self.accessorySelected = false
   self.codexLevel = 1
+  self.codexDiscovered = nil
 
   self.tab = tabField:newTab(tabField.data.effectsTab)
   self.tab.pretty = "Effects"
@@ -59,7 +60,10 @@ function effectsTab:init()
     effectsTab:clearSelection()
     effectsTab.currentSubTab = tab
     effectsTab.listTimer = 0
-    if menu.initialized then
+    if tab and tab.id == "codex" and effectsTab:hasCodexChanged() then
+      effectsTab:populateList()
+    end
+    if menu.initialised then
       menu.resetInfoPanel()
     end
   end
@@ -204,6 +208,53 @@ function effectsTab:selectAccessory()
   accessoryBack:queueRedraw()
 end
 
+function effectsTab:isDiscovered(effectKey)
+  return (menu.isAdmin or menu.starPounds.moduleFunc("effects", "hasDiscovered", effectKey)) and true or false
+end
+
+function effectsTab:isUndiscovered(subTabId, effectKey)
+  return subTabId == "codex" and effectKey ~= nil and not self:isDiscovered(effectKey)
+end
+
+function effectsTab:hasCodexChanged()
+  if not self.codexDiscovered then return true end
+  for effectKey, effect in pairs(self.definitions) do
+    if not effect.hidden and not effect.ephemeral then
+      if self.codexDiscovered[effectKey] ~= self:isDiscovered(effectKey) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+function effectsTab:getEffectImages(subTabId, effectKey, effect, selected, undiscovered)
+  local state = selected and "selected" or "unselected"
+  local shade = undiscovered and "?multiply=888;" or ""
+  local backFile = string.format("%s_effectback.png:%s.%s%s", subTabId, (effect and effect.type) or "default", state, shade)
+  local iconFile = undiscovered
+    and ("icons/effects/unknown.png"..(selected and "" or shade))
+    or string.format("icons/effects/%s.png", effectKey)
+  return backFile, iconFile
+end
+
+function effectsTab:setEffectHighlight(subTabId, effectKey, effect, selected)
+  local undiscovered = self:isUndiscovered(subTabId, effectKey)
+  local backFile, iconFile = self:getEffectImages(subTabId, effectKey, effect, selected, undiscovered)
+  local back = _ENV[string.format("%s_%sEffect_back", subTabId, effectKey)]
+  if back then
+    back:setFile(backFile)
+    back:queueRedraw()
+  end
+  if undiscovered then
+    local icon = _ENV[string.format("%s_%sEffect_icon", subTabId, effectKey)]
+    if icon then
+      icon:setFile(iconFile)
+      icon:queueRedraw()
+    end
+  end
+end
+
 function effectsTab:populateList()
   if not panel_active or not panel_codex then return end
   local starPounds = menu.starPounds
@@ -227,35 +278,63 @@ function effectsTab:populateList()
     return aDef.pretty:lower() < bDef.pretty:lower()
   end)
 
+  self.codexDiscovered = {}
+  local undiscoveredEffects = {}
   for _, effectKey in ipairs(sortedKeys) do
     local effect = self.definitions[effectKey]
     if starPounds.moduleFunc("effects", "get", effectKey) then
-      panel_active:addChild(self:buildEffectWidget("active", effectKey, effect))
-      _ENV["active_"..effectKey.."Effect"].onClick = function()
-        self:selectEffect(effectKey, effect)
+      panel_active:addChild(self:buildEffectWidget("active", effectKey, effect, true))
+      self:bindEffectButton("active", effectKey, effect)
+    end
+    if not effect.ephemeral then
+      local discovered = self:isDiscovered(effectKey)
+      self.codexDiscovered[effectKey] = discovered
+      if discovered then
+        panel_codex:addChild(self:buildEffectWidget("codex", effectKey, effect, true))
+        self:bindEffectButton("codex", effectKey, effect)
+      else
+        undiscoveredEffects[#undiscoveredEffects + 1] = effectKey
       end
     end
-    if menu.isAdmin or starPounds.moduleFunc("effects", "hasDiscovered", effectKey) then
-      panel_codex:addChild(self:buildEffectWidget("codex", effectKey, effect))
-      _ENV["codex_"..effectKey.."Effect"].onClick = function()
-        self:selectEffect(effectKey, effect)
+  end
+
+  for _, effectKey in ipairs(undiscoveredEffects) do
+    local effect = self.definitions[effectKey]
+    panel_codex:addChild(self:buildEffectWidget("codex", effectKey, effect, false))
+    self:bindEffectButton("codex", effectKey, effect)
+  end
+end
+
+function effectsTab:bindEffectButton(subTabId, effectKey, effect)
+  local button = _ENV[string.format("%s_%sEffect", subTabId, effectKey)]
+  function button:onClick()
+    effectsTab:selectEffect(effectKey, effect)
+  end
+  if effect.note and effect.note ~= "" then
+    function button:getToolTip()
+      local pos = self:relativeMousePosition()
+      if pos[1] >= 1 and pos[1] <= 18 and pos[2] >= 1 and pos[2] <= 18 then
+        return effect.note
       end
     end
   end
 end
 
-function effectsTab:buildEffectWidget(subTabId, effectKey, effect)
+function effectsTab:buildEffectWidget(subTabId, effectKey, effect, isDiscovered)
   local starPounds = menu.starPounds
   local height = root.imageSize(metagui.path(string.format("%s_effectback.png:default.selected", subTabId)))[2]
-  local selectedState = self.selectedKey == effectKey and "selected" or "unselected"
+  local selected = self.selectedKey == effectKey
   local effectType = effect.type or "default"
+  local undiscovered = subTabId == "codex" and not isDiscovered
+  local backFile, iconFile = self:getEffectImages(subTabId, effectKey, effect, selected, undiscovered)
+  local effectName = undiscovered and ("^gray;"..menu.helpers.toAncientText(effect.pretty)) or effect.pretty
 
   local effectWidget = {
     id = string.format("%s_%sEffect_parent", subTabId, effectKey),
     type = "layout", size = {246, height}, mode = "manual", children = {
-      {id = string.format("%s_%sEffect_back", subTabId, effectKey), type = "image", noAutoCrop = true, position = {0, 0}, file = string.format("%s_effectback.png:%s.%s", subTabId, effectType, selectedState)},
-      {id = string.format("%s_%sEffect_name", subTabId, effectKey), type = "label", position = {15, 6}, size = {216, 9}, align = "center", text = effect.pretty},
-      {id = string.format("%s_%sEffect_icon", subTabId, effectKey), type = "image", noAutoCrop = true, position = {1, 1}, file = string.format("icons/effects/%s.png", effectKey)},
+      {id = string.format("%s_%sEffect_back", subTabId, effectKey), type = "image", noAutoCrop = true, position = {0, 0}, file = backFile},
+      {id = string.format("%s_%sEffect_name", subTabId, effectKey), type = "label", position = {15, 6}, size = {216, 9}, align = "center", text = effectName},
+      {id = string.format("%s_%sEffect_icon", subTabId, effectKey), type = "image", noAutoCrop = true, position = {1, 1}, file = iconFile},
       {id = string.format("%s_%sEffect", subTabId, effectKey), type = "iconButton", size = {246, 20}}
     }
   }
@@ -312,16 +391,21 @@ function effectsTab:selectEffect(effectKey, effect)
     self.accessorySelected = false
   end
 
-  if effectKey and self.currentSubTab then
-    local newBack = _ENV[string.format("%s_%sEffect_back", self.currentSubTab.id, effectKey)]
-    if newBack then
-      newBack:setFile(string.format("%s_effectback.png:%s.selected", self.currentSubTab.id, effect.type or "default"))
-      newBack:queueRedraw()
-    end
+  local subTabId = self.currentSubTab and self.currentSubTab.id
+  local undiscovered = self:isUndiscovered(subTabId, effectKey)
 
-    descriptionTitle:setText(effect.pretty)
-    descriptionText:setText(effect.description)
-    descriptionIcon:setFile(string.format("icons/effects/%s.png", effectKey))
+  if effectKey and subTabId then
+    self:setEffectHighlight(subTabId, effectKey, effect, true)
+
+    if undiscovered then
+      descriptionTitle:setText("Unknown")
+      descriptionText:setText(effect.note or "")
+      descriptionIcon:setFile("icons/effects/unknown.png")
+    else
+      descriptionTitle:setText(effect.pretty)
+      descriptionText:setText(effect.description)
+      descriptionIcon:setFile(string.format("icons/effects/%s.png", effectKey))
+    end
     descriptionIcon:queueRedraw()
   end
 
@@ -329,7 +413,7 @@ function effectsTab:selectEffect(effectKey, effect)
   self.selectedEffect = effect
 
   -- Show the level preview spinner for multi-level codex entries.
-  if self.currentSubTab and self.currentSubTab.id == "codex" and effect and (effect.levels or 1) > 1 then
+  if subTabId == "codex" and not undiscovered and effect and (effect.levels or 1) > 1 then
     self.codexLevel = 1
     effectLevelValue:setText(string.format("%s/%s", self.codexLevel, effect.levels))
     effectLevelSpinner:setVisible(true)
@@ -342,11 +426,7 @@ end
 
 function effectsTab:clearSelection()
   if self.selectedKey and self.currentSubTab then
-    local oldBack = _ENV[string.format("%s_%sEffect_back", self.currentSubTab.id, self.selectedKey)]
-    if oldBack then
-      oldBack:setFile(string.format("%s_effectback.png:%s.unselected", self.currentSubTab.id, (self.selectedEffect and self.selectedEffect.type) or "default"))
-      oldBack:queueRedraw()
-    end
+    self:setEffectHighlight(self.currentSubTab.id, self.selectedKey, self.selectedEffect, false)
   end
   if self.accessorySelected and accessoryBack then
     accessoryBack:setFile("accessoryback.png:unselected")
@@ -359,6 +439,11 @@ end
 
 function effectsTab:setEffectStats(effectKey, effect)
   if not effect then return end
+  if self:isUndiscovered(self.currentSubTab and self.currentSubTab.id, effectKey) then
+    effectStats:setText("")
+    effectStatValues:setText("")
+    return
+  end
   local starPounds = menu.starPounds
 
   local statNames = {}
@@ -509,9 +594,18 @@ function effectsTab:onLeave()
   self:clearSelection()
 end
 
+function effectsTab:refreshList()
+  local selectedKey = self.selectedKey
+  local selectedEffect = self.selectedEffect
+  self:populateList()
+  if selectedKey and selectedEffect and self.currentSubTab and self.currentSubTab.id == "codex" then
+    self:selectEffect(selectedKey, selectedEffect)
+  end
+end
+
 function effectsTab:onAdminChanged()
-  if menu.isCurrentTab("effects") then
-    self:populateList()
+  if menu.isCurrentTab("effects") and self:hasCodexChanged() then
+    self:refreshList()
   end
 end
 
@@ -519,6 +613,9 @@ function effectsTab:onStatChanged(trace)
   if (trace == "accessories:set" or not trace) and accessory then
     accessory:setItem(menu.starPounds.moduleFunc("accessories", "get"))
     self:onAccessoryChanged()
+  end
+  if menu.isCurrentTab("effects") and self.currentSubTab and self.currentSubTab.id == "codex" and (trace == "effects:add" or trace == "effects:reset") and self:hasCodexChanged() then
+    self:refreshList()
   end
 end
 
