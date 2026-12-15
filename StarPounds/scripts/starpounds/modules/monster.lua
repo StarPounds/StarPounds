@@ -49,7 +49,7 @@ function _monster:setup()
   closeDoors_old = closeDoors_old or closeDoors
   closeDoorsBehind_old = closeDoorsBehind_old or closeDoorsBehind
   -- Override default functions.
-  closeDoorsBehind = function() if storage.starPounds.pred then closeDoorsBehind_old() end end
+  closeDoorsBehind = function(...) return storage.starPounds.pred and nil or closeDoorsBehind_old(...) end
   openDoors = function(...) return storage.starPounds.pred and false or openDoors_old(...) end
   closeDoors = function(...) return storage.starPounds.pred and false or closeDoors_old(...) end
   -- Ignore things that have been eaten.

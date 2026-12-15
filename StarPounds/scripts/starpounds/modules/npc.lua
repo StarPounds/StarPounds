@@ -85,9 +85,9 @@ function _npc:setup()
   closeDoorsBehind_old = closeDoorsBehind_old or closeDoorsBehind
   preservedStorage_old = preservedStorage_old or preservedStorage
   -- Override default functions.
-  npc.say = function(...) if not storage.starPounds.pred then npc.say_old(...) end end
-  notify = function(...) if not storage.starPounds.pred then notify_old(...) end end
-  closeDoorsBehind = function() if storage.starPounds.pred then closeDoorsBehind_old() end end
+  npc.say = function(...) if not storage.starPounds.pred then return npc.say_old(...) end end
+  notify = function(...) if not storage.starPounds.pred then return notify_old(...) end end
+  closeDoorsBehind = function(...) return storage.starPounds.pred and nil or closeDoorsBehind_old(...) end
   openDoors = function(...) return storage.starPounds.pred and false or openDoors_old(...) end
   closeDoors = function(...) return storage.starPounds.pred and false or closeDoors_old(...) end
   preservedStorage = function()
