@@ -428,7 +428,7 @@ function skillsTab:selectSkill(skill)
 
     if skill.widget and (skill.forceWidget or unlockedLevel > 0) then
       require(string.format("/interface/scripted/starpounds/main/descriptionWidgets/%s.lua", skill.widget.id))
-      descriptionFunctions[skill.widget.id](descriptionWidget:addChild(skill.widget))
+      descriptionFunctions[skill.widget.id](descriptionWidget:addChild(copy(skill.widget)))
     end
   end
 
@@ -490,6 +490,9 @@ function skillsTab:unlockAll()
     end
   end
   self:checkSkills()
+  if self.selected then
+    self:selectSkill(self.selected)
+  end
 end
 
 function skillsTab:bindUnlockButtons()
