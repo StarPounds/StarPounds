@@ -17,6 +17,7 @@
       "homePosition": [0,0]
     },
     "starPounds_skills": {
+      "minimumSize": [1, 4],
       "voreFriendly": 1
     },
 

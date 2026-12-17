@@ -17,7 +17,7 @@
     },
     "starPounds_overrideSpecies": "sixfour",
     "starPounds_skills": {
-      "minimumSize": [1, 2],
+      "minimumSize": [1, 4],
       "voreFriendly": 1
     },
     // ======================== PLEASE READ ========================
@@ -26,7 +26,9 @@
     // change, or otherwise alter these settings.
     // ======================== PLEASE READ ========================
     "starPounds_options": {
-      "stomachSize": 1
+      "stomachSize": [0, 0, 1],
+      "breastSize": [0, 0, 0, 0, 1, 2],
+      "hyper": [false, false, false, false, false, true]
     },
 
     "starPounds_optionsClientside" : true,

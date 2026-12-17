@@ -8,6 +8,17 @@ function _npc:init()
   end
   -- Initial skills and options.
   storage.starPounds.options = sb.jsonMerge(storage.starPounds.options, config.getParameter("starPounds_options", {}))
+  local options = config.getParameter("starPounds_options", {})
+  for k, v in pairs(options) do
+    local value
+    if type(v) == "table" then
+      value = util.randomChoice(v)
+    else
+      value = v
+    end
+    storage.starPounds.options[k] = value
+  end
+
   if not storage.starPounds.parsedInitialSkills then
     local skills = config.getParameter("starPounds_skills", {})
     for k, v in pairs(skills) do
